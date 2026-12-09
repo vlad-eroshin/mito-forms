@@ -1,31 +1,25 @@
 import React from 'react';
-import { Checkbox } from '../components/ui/checkbox';
-import { Label } from '../components/ui/label';
+import { getFieldId } from '@mito-forms/core';
 import type { FormInputFieldProps } from '@mito-forms/core';
+import { Checkbox } from '../components/ui/checkbox';
 
+// The label is rendered by the field decorator, which points at this control's id.
 export const CheckBox: React.FunctionComponent<FormInputFieldProps> = ({
   config,
   value,
   onChange,
-  label,
+  fieldIndex,
 }) => {
+  const inputId = getFieldId(config, fieldIndex);
   return (
-    <div className="flex items-center space-x-2">
-      <Checkbox
-        id={config.name}
-        checked={value as boolean}
-        onCheckedChange={(checked) => onChange({ [config.name]: checked })}
-        disabled={config.disabled}
-      />
-      {(label || config.label) && (
-        <Label
-          htmlFor={config.name}
-          className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-        >
-          {label || config.label}
-        </Label>
-      )}
-    </div>
+    <Checkbox
+      id={inputId}
+      data-testid={inputId}
+      name={config.name}
+      checked={!!value}
+      onCheckedChange={checked => onChange({ [config.name]: checked === true })}
+      disabled={config.disabled}
+    />
   );
 };
 

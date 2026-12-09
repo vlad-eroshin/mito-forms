@@ -12,50 +12,59 @@ pnpm add @mito-forms/shadcn @mito-forms/core
 
 ## Usage
 
+Pass a declaration and the shadcn registry to `FormEditor`:
+
 ```tsx
 import React from 'react';
-import { EditorContext, InputForm } from '@mito-forms/core';
-import { createShadcnComponentRegistry } from '@mito-forms/shadcn';
+import { EditorMetadata, FormEditor } from '@mito-forms/core';
+import { SHADCN_REGISTRY } from '@mito-forms/shadcn';
 
-const MyForm = () => {
-  const registry = createShadcnComponentRegistry();
-  
-  const formConfig = {
-    id: 'my-form',
-    fieldSets: [
-      {
-        name: 'personal',
-        type: 'fieldSet' as const,
-        legend: 'Personal Information',
-        fields: [
-          {
-            name: 'firstName',
-            type: 'text' as const,
-            label: 'First Name',
-            required: true,
-          },
-          {
-            name: 'email',
-            type: 'text' as const,
-            label: 'Email',
-            required: true,
-          },
-        ],
-      },
-    ],
-  };
-
-  return (
-    <EditorContext.Provider value={{ componentRegistry: registry }}>
-      <InputForm
-        config={formConfig}
-        inputData={{}}
-        onChange={(data) => console.log('Form data:', data)}
-      />
-    </EditorContext.Provider>
-  );
+const editorMetadata: EditorMetadata = {
+  forms: [
+    {
+      id: 'profile',
+      title: 'Profile',
+      fieldSets: [
+        {
+          name: 'personal',
+          title: 'Personal Information',
+          showTitle: true,
+          fields: [
+            { name: 'firstName', type: 'text', label: 'First Name', required: true },
+            { name: 'newsletter', type: 'switch', label: 'Subscribe to newsletter' },
+            {
+              name: 'email',
+              type: 'text',
+              label: 'Email',
+              // shown only while the switch above is on
+              render: '!{_STATE.profile.personal.data.newsletter}',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  reducersMap: {},
 };
+
+export const MyForm = () => (
+  <FormEditor
+    editorMetadata={editorMetadata}
+    initialData={{}}
+    onChange={result => console.log(result)}
+    componentRegistry={SHADCN_REGISTRY}
+  />
+);
 ```
+
+### Styles
+
+Importing `@mito-forms/shadcn` also imports its stylesheet (`dist/globals.css`): Tailwind's base layer, the shadcn
+theme variables (light and `.dark`), and the utility classes the components use. It is precompiled, so your app does
+not need Tailwind installed, but your bundler must be able to handle CSS imports. To retheme, override the CSS
+variables (`--primary`, `--border`, `--radius`, ...) after the import.
+
+React 18 or later is a peer dependency.
 
 ## Features
 
@@ -78,6 +87,8 @@ const MyForm = () => {
 - `ProgressBar` - Progress indicator
 - `StaticText` - Read-only text display
 - `ButtonSelector` - Button group selector
+- `CheckList` - Checkbox group
+- `SwitchList` - Switch group
 
 ### Utility Components
 - `AddRowButton` - Add row button for lists
@@ -85,10 +96,14 @@ const MyForm = () => {
 - `LoadingIndicator` - Loading spinner
 - `FormDivider` - Form section divider
 - `TabbedSection` - Tabbed interface
+- `ListEditor` - Editable table of records
 
 ### Decorators
-- `FieldDecorator` - Field layout and validation
-- `FieldsetDecorator` - Fieldset grouping
+- `FieldDecorator` - Label above the control, with help text and validation errors (`compactField`, the default)
+- `HorizontalFieldDecorator` - Label beside the control (`horizontalField`)
+- `FieldsetDecorator` - Fieldset grouping, optionally collapsible (default)
+- `MultiColumnFieldsetDecorator` - Fields in a grid; set `customProps.columns` (`multiColumnFieldset`)
+- `TableRowFieldsetDecorator` - One table row per record, used by `ListEditor` (`tableRowFieldset`)
 
 ## Customization
 
@@ -100,14 +115,19 @@ import { TextField, Button } from '@mito-forms/shadcn';
 // Use components individually
 ```
 
-Or create a custom registry:
+Or build a registry with your own pieces swapped in:
 
 ```tsx
 import { createShadcnComponentRegistry } from '@mito-forms/shadcn';
 
-const customRegistry = createShadcnComponentRegistry();
-// Modify registry as needed
+const registry = createShadcnComponentRegistry({
+  inputFields: { text: MyTextField },
+  decorators: { customDecorators: { cardFieldset: MyCardFieldset } },
+});
 ```
+
+Anything you do not override keeps the shadcn default. Each call returns a new registry, so the shared
+`SHADCN_REGISTRY` is never modified.
 
 ## Development
 
@@ -118,6 +138,9 @@ pnpm install
 # Build the package
 pnpm build
 
-# Run Storybook
+# Run the tests
+pnpm test
+
+# Run Storybook (http://localhost:6007)
 pnpm storybook
 ```

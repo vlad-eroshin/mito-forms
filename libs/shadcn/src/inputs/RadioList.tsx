@@ -13,13 +13,13 @@ export const RadioList: React.FunctionComponent<FormInputFieldProps> = ({
 
   return (
     <RadioGroup
-      value={value as string}
+      value={value !== undefined && value !== null ? `${value}` : ''}
       onValueChange={(newValue) => onChange({ [config.name]: newValue })}
       disabled={config.disabled}
       className="space-y-2"
     >
       {radioOptions?.map((option, index) => {
-        const optionValue = typeof option === 'string' ? option : option.value as string;
+        const optionValue = typeof option === 'string' ? option : `${option.value}`;
         const optionLabel = typeof option === 'string' ? option : option.label;
         const optionDisabled = typeof option === 'string' ? false : option.disabled;
 

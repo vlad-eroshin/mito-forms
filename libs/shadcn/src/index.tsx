@@ -1,7 +1,8 @@
 import './globals.css';
 
 // Export the main registry
-export { createShadcnComponentRegistry } from './registry';
+export { createShadcnComponentRegistry, SHADCN_REGISTRY } from './registry';
+export type { ShadcnRegistryOverrides } from './registry';
 
 // Export individual components for customization
 export { AddRowButton } from './components/AddRowButton';
@@ -22,10 +23,13 @@ export { FileUpload } from './inputs/FileUpload';
 export { ProgressBar } from './inputs/ProgressBar';
 export { StaticText } from './inputs/StaticText';
 export { ButtonSelector } from './inputs/ButtonSelector';
+export { CheckList } from './inputs/CheckList';
+export { SwitchList } from './inputs/SwitchList';
 
 // Export decorators
-export { FieldDecorator } from './decorators/FieldDecorator';
-export { FieldsetDecorator } from './decorators/FieldsetDecorator';
+export { FieldDecorator, HorizontalFieldDecorator } from './decorators/FieldDecorator';
+export { FieldsetDecorator, MultiColumnFieldsetDecorator } from './decorators/FieldsetDecorator';
+export { TableRowFieldsetDecorator } from './decorators/TableRowFieldsetDecorator';
 
 // Export ListEditor
 export { ListEditor } from './components/ListEditor';

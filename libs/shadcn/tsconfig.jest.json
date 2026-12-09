@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "noEmit": true,
+    "composite": false,
+    "incremental": false,
+    "types": ["node", "jest", "@testing-library/jest-dom"],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@mito-forms/core": ["../core/src"]
+    }
+  },
+  "exclude": ["dist", "node_modules"]
+}

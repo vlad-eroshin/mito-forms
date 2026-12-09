@@ -30,10 +30,13 @@ import { FileUpload } from './inputs/FileUpload';
 import { ProgressBar } from './inputs/ProgressBar';
 import { StaticText } from './inputs/StaticText';
 import { ButtonSelector } from './inputs/ButtonSelector';
+import { CheckList } from './inputs/CheckList';
+import { SwitchList } from './inputs/SwitchList';
 
 // Import decorators
-import { FieldDecorator } from './decorators/FieldDecorator';
-import { FieldsetDecorator } from './decorators/FieldsetDecorator';
+import { FieldDecorator, HorizontalFieldDecorator } from './decorators/FieldDecorator';
+import { FieldsetDecorator, MultiColumnFieldsetDecorator } from './decorators/FieldsetDecorator';
+import { TableRowFieldsetDecorator } from './decorators/TableRowFieldsetDecorator';
 
 // Import ListEditor
 import { ListEditor } from './components/ListEditor';
@@ -56,8 +59,8 @@ const inputFields: InputFieldRegistry = {
   progress: ProgressBar,
   staticText: StaticText,
   buttonSelector: ButtonSelector,
-  checkList: () => <div>CheckList (Not implemented)</div>,
-  switchList: () => <div>SwitchList (Not implemented)</div>
+  checkList: CheckList,
+  switchList: SwitchList
 };
 
 // Create the utility components registry
@@ -78,41 +81,67 @@ const decorators: DecoratorRegistry = {
   defaultListEditorDecorator: ListEditor,
   customDecorators: {
     compactField: FieldDecorator,
-    tableRowFieldset: FieldsetDecorator
+    horizontalField: HorizontalFieldDecorator,
+    horizontalJustifiedField: HorizontalFieldDecorator,
+    multiColumnFieldset: MultiColumnFieldsetDecorator,
+    tableRowFieldset: TableRowFieldsetDecorator,
+    columnFieldset: FieldsetDecorator
   }
 };
 
-// Create the main component registry
-export const SHADCN_REGISTRY: ComponentRegistry = {
-  inputFields,
-  utilityComponents,
-  decorators,
-  getFieldDecorator: (decoratorName: string): React.FunctionComponent<InputFieldLayoutProps> => {
-    const result = decorators.customDecorators[decoratorName];
-    if (!result) {
-      return decorators.defaultFieldDecorator;
-    }
-    return result;
-  },
-  getFieldsetDecorator: (decoratorName: string): React.FunctionComponent<FieldsetProps> => {
-    const result = decorators.customDecorators[decoratorName];
-    if (!result) {
-      return decorators.defaultFieldsetDecorator;
-    }
-    return result;
-  },
-  getFormDecorator: (decoratorName: string): React.FunctionComponent<FormMetadata> => {
-    const result = decorators.customDecorators[decoratorName];
-    if (!result) {
-      return decorators.defaultFormDecorator;
-    }
-    return result;
-  },
-  getListEditorDecorator: (decoratorName: string): React.FunctionComponent<ListInputProps> => {
-    const result = decorators.customDecorators[decoratorName];
-    if (!result) {
-      return decorators.defaultListEditorDecorator;
-    }
-    return result;
-  }
+const buildRegistry = (
+  inputs: InputFieldRegistry,
+  utils: UtilityComponentRegistry,
+  decoratorRegistry: DecoratorRegistry
+): ComponentRegistry => {
+  const custom = decoratorRegistry.customDecorators;
+  return {
+    inputFields: inputs,
+    utilityComponents: utils,
+    decorators: decoratorRegistry,
+    getFieldDecorator: (name: string) =>
+      (custom[name] as React.FunctionComponent<InputFieldLayoutProps>) ||
+      decoratorRegistry.defaultFieldDecorator,
+    getFieldsetDecorator: (name: string) =>
+      (custom[name] as React.FunctionComponent<FieldsetProps>) ||
+      decoratorRegistry.defaultFieldsetDecorator,
+    getFormDecorator: (name: string) =>
+      (custom[name] as React.FunctionComponent<FormMetadata>) ||
+      decoratorRegistry.defaultFormDecorator,
+    getListEditorDecorator: (name: string) =>
+      (custom[name] as React.FunctionComponent<ListInputProps>) ||
+      decoratorRegistry.defaultListEditorDecorator
+  };
 };
+
+export type ShadcnRegistryOverrides = {
+  inputFields?: Partial<InputFieldRegistry>;
+  utilityComponents?: Partial<UtilityComponentRegistry>;
+  decorators?: Partial<Omit<DecoratorRegistry, 'customDecorators'>> & {
+    customDecorators?: DecoratorRegistry['customDecorators'];
+  };
+};
+
+/**
+ * Build a shadcn component registry, optionally replacing individual inputs,
+ * utility components or decorators. Each call returns a fresh object, so the
+ * result is safe to mutate.
+ */
+export const createShadcnComponentRegistry = (
+  overrides: ShadcnRegistryOverrides = {}
+): ComponentRegistry =>
+  buildRegistry(
+    { ...inputFields, ...overrides.inputFields } as InputFieldRegistry,
+    { ...utilityComponents, ...overrides.utilityComponents } as UtilityComponentRegistry,
+    {
+      ...decorators,
+      ...overrides.decorators,
+      customDecorators: {
+        ...decorators.customDecorators,
+        ...overrides.decorators?.customDecorators
+      }
+    }
+  );
+
+/** Shared default registry. Use createShadcnComponentRegistry() to customize. */
+export const SHADCN_REGISTRY: ComponentRegistry = createShadcnComponentRegistry();
