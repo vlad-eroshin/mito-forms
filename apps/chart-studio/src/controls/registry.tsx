@@ -9,6 +9,13 @@ import { createShadcnComponentRegistry } from '@mito-forms/shadcn';
 
 const LABEL = 'text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground';
 
+/**
+ * Section heading: a tinted band across the full width of the panel, so sections read as blocks
+ * and cannot be mistaken for the field labels inside them.
+ */
+const SECTION =
+  '-mx-4 flex items-center border-y border-border bg-muted px-4 py-2 text-[12px] font-semibold text-foreground';
+
 /** Names of the controls whose value the model set most recently. Supplied by the app. */
 export const ModelChangedContext = createContext<ReadonlySet<string>>(new Set());
 
@@ -45,14 +52,14 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
   collapsed,
   onCollapse,
 }) => (
-  <fieldset className="m-0 min-w-0 border-0 border-t border-border p-0 py-3 first:border-t-0 first:pt-0">
+  <fieldset className="m-0 -mt-px min-w-0 border-0 p-0">
     {legend &&
       (collapsible ? (
         <button
           type="button"
           onClick={onCollapse}
           aria-expanded={!collapsed}
-          className="flex w-full cursor-pointer items-center justify-between rounded-sm text-left text-[13px] font-semibold text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30"
+          className={`${SECTION} w-[calc(100%+2rem)] cursor-pointer justify-between text-left outline-none hover:bg-[#EEEDEB] focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/30`}
         >
           {legend}
           <svg
@@ -63,15 +70,15 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
             stroke="currentColor"
             strokeWidth="2"
             aria-hidden="true"
-            className={`text-faint transition-transform ${collapsed ? '-rotate-90' : ''}`}
+            className={`text-muted-foreground transition-transform ${collapsed ? '-rotate-90' : ''}`}
           >
             <path d="M6 9l6 6 6-6" />
           </svg>
         </button>
       ) : (
-        <div className="text-[13px] font-semibold text-foreground">{legend}</div>
+        <div className={SECTION}>{legend}</div>
       ))}
-    {!collapsed && <div className="mt-3 flex flex-col gap-3">{children}</div>}
+    {!collapsed && <div className="flex flex-col gap-3 pt-3 pb-4">{children}</div>}
   </fieldset>
 );
 

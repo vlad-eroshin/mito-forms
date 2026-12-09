@@ -302,8 +302,8 @@ export function App() {
 
         <div className="flex min-h-0 flex-1">
           {/* `relative` keeps the selects' hidden native inputs inside this scroll area. */}
-          <aside className="relative w-[280px] flex-none overflow-y-auto border-r border-border bg-card px-4 py-[18px]">
-            <div className="mb-3.5 text-[13px] font-semibold">Chart controls</div>
+          <aside className="relative w-[280px] flex-none overflow-y-auto border-r border-border bg-card px-4 pb-[18px]">
+            <div className="py-3 text-[14px] font-semibold tracking-[-0.01em]">Chart controls</div>
             {ready && (
               <ModelChangedContext.Provider value={modelChanged}>
                 <FormEditor<Spec>
