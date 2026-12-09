@@ -16,7 +16,7 @@ import {
 import { buildDeclaration } from './controls/declaration';
 import { ModelChangedContext, studioRegistry } from './controls/registry';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
-import { lastDatasetId, loadChart, saveChart } from './spec/chartStore';
+import { lastDatasetId, loadChart, markSuggested, saveChart, wasSuggested } from './spec/chartStore';
 import type { Spec } from './spec/spec';
 
 /**
@@ -179,7 +179,15 @@ export function App() {
       setPending(
         !trigger
           ? { auto: false, text: message }
-          : { auto: true, text: trigger.type === 'fix' ? 'Fixing the chart…' : 'Arranging the chart for the new mark…' }
+          : {
+              auto: true,
+              text:
+                trigger.type === 'fix'
+                  ? 'Fixing the chart…'
+                  : trigger.type === 'suggest'
+                    ? 'Choosing a chart for this dataset…'
+                    : 'Arranging the chart for the new mark…',
+            }
       );
       // Only a mark switch holds the old chart on screen; anything else shows the chart as it is.
       if (trigger?.type !== 'mark_switch') setHeldSpec(null);
@@ -200,6 +208,10 @@ export function App() {
           controller.signal
         );
         if (controller.signal.aborted) return;
+        // A starting chart that could not be fetched is not worth an error: the built-in one stays,
+        // and the agent is asked again next time.
+        const quiet = trigger?.type === 'suggest' && result.turn.outcome === 'failed';
+        if (trigger?.type === 'suggest' && !quiet) markSuggested(datasetId);
         if (result.spec) {
           const before = stateRef.current;
           dispatch({
@@ -212,7 +224,7 @@ export function App() {
           setUndo(trigger ? { turnId: result.turn.id, result: result.spec, previous: before } : null);
         }
         // An answer the person has already moved past is not worth a line in the conversation.
-        if (result.turn.outcome !== 'superseded') commitTurns([...turnsRef.current, result.turn]);
+        if (result.turn.outcome !== 'superseded' && !quiet) commitTurns([...turnsRef.current, result.turn]);
         setPending(null);
         setHeldSpec(null);
         inFlight.current = null;
@@ -241,6 +253,20 @@ export function App() {
     },
     [autoArrange, controls, editedPaths, spec, startTurn]
   );
+
+  // The first time a dataset opens, with nothing done to it yet, the agent picks the starting chart.
+  const suggestTried = useRef(new Set<string>());
+  useEffect(() => {
+    if (!dataset || dataset.info.id !== datasetId || suggestTried.current.has(datasetId)) return;
+    suggestTried.current.add(datasetId);
+    const untouched =
+      !wasSuggested(datasetId) &&
+      turnsRef.current.length === 0 &&
+      stateRef.current.editedPaths.length === 0 &&
+      JSON.stringify(stateRef.current.spec) === JSON.stringify(info.defaultSpec);
+    if (untouched) void startTurn('', { spec: stateRef.current.spec, editedPaths: [] }, { type: 'suggest' });
+    else markSuggested(datasetId);
+  }, [dataset, datasetId, info.defaultSpec, startTurn]);
 
   const handleSend = useCallback(
     (message: string) => void startTurn(message, { spec, editedPaths }),

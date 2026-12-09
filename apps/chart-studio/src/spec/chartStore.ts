@@ -35,6 +35,25 @@ export function saveChart(datasetId: string, chart: SavedChart): void {
   }
 }
 
+const suggestedKey = (datasetId: string) => `chart-studio:suggested:${datasetId}`;
+
+/** Whether the agent has already been asked for this dataset's starting chart. It is asked once. */
+export function wasSuggested(datasetId: string): boolean {
+  try {
+    return localStorage.getItem(suggestedKey(datasetId)) !== null;
+  } catch {
+    return true;
+  }
+}
+
+export function markSuggested(datasetId: string): void {
+  try {
+    localStorage.setItem(suggestedKey(datasetId), '1');
+  } catch {
+    // Without storage the suggestion is simply asked for again next time.
+  }
+}
+
 /** The dataset that was open last, if it is still one the app knows. */
 export function lastDatasetId<T extends string>(known: readonly T[]): T | null {
   try {

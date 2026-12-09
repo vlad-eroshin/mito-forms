@@ -145,6 +145,14 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
       '',
       `Keep mark.type as ${to}; that is the choice they just made and the app will not let it change. You may move or drop other hand-edited values when the new mark needs it, as long as you list each one in overrides.`,
     ].join('\n');
+  } else if (request.trigger?.type === 'suggest') {
+    ask = [
+      'The person has just opened this dataset for the first time. The spec above is only a placeholder; nothing on it was chosen by them.',
+      '',
+      'Call set_chart with the single most informative chart to start exploring this dataset. You are free to pick the mark and every column: read the column summary, decide what this dataset is about and which relationship, trend or comparison a newcomer would most want to see first, and build that chart following "Choosing a chart that reads well". Prefer a chart that uses three or four columns well (two axes plus colour, or a date, a measure and a category) over a bare two-column one, and stay inside what the controls can express so the person can adjust everything.',
+      '',
+      'In the summary, say in two sentences what the chart shows and why it is a good first look, then offer two other views worth asking for, each as a short phrase.',
+    ].join('\n');
   } else if (request.trigger?.type === 'fix') {
     ask = [
       'The person pressed "Fix this chart". Something about the chart above looks wrong to them, and they want it put right without having to work out which control to change.',

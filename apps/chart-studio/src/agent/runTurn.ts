@@ -44,6 +44,7 @@ class RequestFailed extends Error {}
 /** How a turn is named in the failure log. */
 function describeTrigger(context: TurnContext): string {
   if (!context.trigger) return context.message;
+  if (context.trigger.type === 'suggest') return 'suggest a starting chart';
   return context.trigger.type === 'fix'
     ? 'fix this chart'
     : `mark switch ${context.trigger.from} -> ${context.trigger.to}`;
@@ -134,7 +135,9 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
       context.trigger &&
       (context.trigger.type === 'fix'
         ? { kind: 'fix' }
-        : { kind: 'mark_switch', from: context.trigger.from, to: context.trigger.to }),
+        : context.trigger.type === 'suggest'
+          ? { kind: 'suggest' }
+          : { kind: 'mark_switch', from: context.trigger.from, to: context.trigger.to }),
   };
   const request: AgentRequest = {
     datasetId: context.datasetId,

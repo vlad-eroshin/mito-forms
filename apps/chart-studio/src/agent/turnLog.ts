@@ -6,7 +6,7 @@ export type Turn = {
   /** What the person typed. Empty for a turn started by a control. */
   user: string;
   /** Set when a control started the turn: a mark switch (the default kind) or "Fix this chart". */
-  auto?: { kind?: 'mark_switch' | 'fix'; from?: string; to?: string };
+  auto?: { kind?: 'mark_switch' | 'fix' | 'suggest'; from?: string; to?: string };
   assistant: string;
   /** How the turn ended as far as the chart is concerned. */
   outcome:
@@ -73,6 +73,8 @@ export function summarizeTurns(turns: Turn[]): TurnSummary[] {
           ? turn.user
           : turn.auto.kind === 'fix'
             ? '(I pressed "Fix this chart".)'
+            : turn.auto.kind === 'suggest'
+              ? '(I opened this dataset for the first time.)'
             : `(I switched the mark from ${turn.auto.from} to ${turn.auto.to} using the controls.)`,
         assistant: turn.assistant || '(no reply)',
         chart: notes.filter(Boolean).join('; ') || undefined,

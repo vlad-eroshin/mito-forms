@@ -30,8 +30,11 @@ export type MarkSwitch = { type: 'mark_switch'; from: string; to: string };
 /** The person pressed "Fix this chart": the model is asked to find and correct what is wrong with it. */
 export type FixRequest = { type: 'fix' };
 
+/** A dataset was opened for the first time: the model is asked for the best chart to start from. */
+export type SuggestRequest = { type: 'suggest' };
+
 /** A turn started by a control instead of a typed message. */
-export type Trigger = MarkSwitch | FixRequest;
+export type Trigger = MarkSwitch | FixRequest | SuggestRequest;
 
 export type AgentRequest = {
   datasetId: string;
