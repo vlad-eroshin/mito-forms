@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
-import { FormEditor, type ParamsMap } from '@mito-forms/core';
+import { DataStatus, FormEditor, ResultFormat, type DataSourceState, type ParamsMap } from '@mito-forms/core';
 import { AgentPanel } from './components/AgentPanel';
 import { ChartView } from './components/ChartView';
 import { SpecPanel } from './components/SpecPanel';
-import { buildControls, editedControlPaths } from './controls/controls';
+import { buildControls, COLUMNS_SOURCE, editedControlPaths } from './controls/controls';
 import { buildDeclaration } from './controls/declaration';
 import { studioRegistry } from './controls/registry';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
@@ -52,6 +52,18 @@ export function App() {
 
   const controls = useMemo(() => (dataset ? buildControls(dataset.schema) : []), [dataset]);
   const declaration = useMemo(() => buildDeclaration(controls), [controls]);
+  // The column schema, the same one the model is shown, feeds the column dropdowns.
+  const dataSources = useMemo<{ [id: string]: DataSourceState }>(
+    () => ({
+      [COLUMNS_SOURCE]: {
+        id: COLUMNS_SOURCE,
+        status: dataset ? DataStatus.Loaded : DataStatus.Loading,
+        resultFormat: ResultFormat.RecordsArray,
+        data: dataset?.schema ?? [],
+      },
+    }),
+    [dataset]
+  );
 
   const handleEdit = useCallback(
     (next: Spec) => dispatch({ type: 'userEdit', spec: next, paths: editedControlPaths(controls, spec, next) }),
@@ -97,6 +109,7 @@ export function App() {
               initialData={spec}
               data={spec}
               onChange={handleEdit}
+              dataSourceStates={dataSources}
               componentRegistry={studioRegistry}
               contextParams={spec as ParamsMap}
             />

@@ -1,4 +1,4 @@
-import type { InputField, InputOption, ParamValue } from '@mito-forms/core';
+import { AccessorType, type DataSourceBinding, type InputField, type InputOption, type ParamValue } from '@mito-forms/core';
 import type { ColumnSchema } from '../data/schema';
 import { getPath, setPath, type ChannelDef, type Spec } from '../spec/spec';
 
@@ -33,6 +33,28 @@ export const FIELDSETS: ControlFieldset[] = [
 
 const NONE = '__none__';
 const COUNT = '__count__';
+
+/** Id of the data source holding the dataset's column schema. The app supplies it per dataset. */
+export const COLUMNS_SOURCE = 'columns';
+
+/**
+ * Declares that a dropdown's options are the dataset's columns, optionally preceded by fixed
+ * entries such as "None". The JMESPath turns each column into an option; nothing is baked in, so
+ * the same declaration serves every dataset.
+ */
+function columnOptions(leading: InputOption[] = []): DataSourceBinding[] {
+  const columns = '[].{value: name, label: name}';
+  return [
+    {
+      datasourceId: COLUMNS_SOURCE,
+      targetProperty: 'options',
+      accessor: {
+        type: AccessorType.JsonPath,
+        jsonPath: leading.length ? `[\`${JSON.stringify(leading)}\`, ${columns}][]` : columns,
+      },
+    },
+  ];
+}
 
 // --- JMESPath conditions over the spec -----------------------------------------------------------
 
@@ -179,10 +201,11 @@ const SCALE_TYPES: [string, string][] = [
 /**
  * Every chart control the runtime knows. Which ones are visible is decided by the conditions
  * alone, so the panel reshapes itself as the spec changes, whoever changed it.
+ *
+ * The schema is used only when writing: binding a channel to a column also sets that column's
+ * type. What the dropdowns list comes from the `columns` data source, not from here.
  */
 export function buildControls(schema: ColumnSchema[]): Control[] {
-  const columns: InputOption[] = schema.map(c => ({ value: c.name, label: c.name }));
-
   return [
     // Chart: always present.
     {
@@ -206,7 +229,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       name: 'xField',
       fieldset: 'chart',
       path: () => 'encoding.x.field',
-      field: { type: 'select', label: 'X field', options: columns },
+      field: { type: 'select', label: 'X field', dataBindings: columnOptions() },
       read: spec => channelFieldValue(spec.encoding.x),
       write: (spec, value) => bindChannel(spec, 'x', String(value), schema),
     },
@@ -217,7 +240,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       field: {
         type: 'select',
         label: 'Y field',
-        options: [{ value: COUNT, label: 'Count of rows' }, ...columns],
+        dataBindings: columnOptions([{ value: COUNT, label: 'Count of rows' }]),
       },
       read: spec => channelFieldValue(spec.encoding.y),
       write: (spec, value) => bindChannel(spec, 'y', String(value), schema),
@@ -226,7 +249,11 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       name: 'colorField',
       fieldset: 'chart',
       path: () => 'encoding.color.field',
-      field: { type: 'select', label: 'Colour by', options: [{ value: NONE, label: 'None' }, ...columns] },
+      field: {
+        type: 'select',
+        label: 'Colour by',
+        dataBindings: columnOptions([{ value: NONE, label: 'None' }]),
+      },
       read: spec => channelFieldValue(spec.encoding.color),
       write: (spec, value) => bindChannel(spec, 'color', String(value), schema),
     },
