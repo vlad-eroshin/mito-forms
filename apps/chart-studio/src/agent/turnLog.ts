@@ -3,13 +3,30 @@ import type { Override, TurnSummary } from './protocol';
 /** One exchange as shown in the agent panel and remembered across reloads. */
 export type Turn = {
   id: string;
+  /** What the person typed. Empty for a turn started by a control. */
   user: string;
+  /** Set when the turn was started by switching the mark in the controls. */
+  auto?: { from: string; to: string };
   assistant: string;
   /** How the turn ended as far as the chart is concerned. */
-  outcome: 'answered' | 'chart_updated' | 'chart_repaired' | 'chart_rejected' | 'failed';
+  outcome:
+    | 'answered'
+    | 'chart_updated'
+    | 'chart_repaired'
+    | 'chart_rejected'
+    | 'failed'
+    /** The person edited the chart again before the answer came back, so it was dropped. */
+    | 'superseded'
+    /** The person undid the model's layout and kept their own. */
+    | 'undone';
   /** Problems reported for a rejected spec or a failed request. */
   errors?: string[];
+  /** Hand edits the model changed and said so. */
   overrides?: Override[];
+  /** Hand edits the model changed without saying so, which were put back. */
+  restored?: string[];
+  /** Hand edits the model changed without saying so that could not be put back. */
+  forced?: string[];
   model?: string;
 };
 
@@ -40,16 +57,23 @@ const CHART_NOTE: Partial<Record<Turn['outcome'], string>> = {
   chart_updated: 'applied',
   chart_repaired: 'applied after one repair',
   chart_rejected: 'rejected as invalid, chart left unchanged',
+  undone: 'applied, then undone by the person, who kept their own layout',
 };
 
 /** What later turns are told about earlier ones: the words and the outcome, never the specs. */
 export function summarizeTurns(turns: Turn[]): TurnSummary[] {
   return turns
-    .filter(turn => turn.outcome !== 'failed')
+    .filter(turn => turn.outcome !== 'failed' && turn.outcome !== 'superseded')
     .slice(-MAX_TURNS_SENT)
-    .map(turn => ({
-      user: turn.user,
-      assistant: turn.assistant || '(no reply)',
-      chart: CHART_NOTE[turn.outcome],
-    }));
+    .map(turn => {
+      const notes = [CHART_NOTE[turn.outcome]];
+      if (turn.restored?.length) notes.push(`hand edits put back because they were not declared: ${turn.restored.join(', ')}`);
+      return {
+        user: turn.auto
+          ? `(I switched the mark from ${turn.auto.from} to ${turn.auto.to} using the controls.)`
+          : turn.user,
+        assistant: turn.assistant || '(no reply)',
+        chart: notes.filter(Boolean).join('; ') || undefined,
+      };
+    });
 }

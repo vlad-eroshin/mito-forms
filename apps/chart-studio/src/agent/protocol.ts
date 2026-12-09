@@ -24,6 +24,9 @@ export type RepairRequest = {
   errors: string[];
 };
 
+/** The person switched the mark in the controls; the model is asked to rearrange the chart to suit. */
+export type MarkSwitch = { type: 'mark_switch'; from: string; to: string };
+
 export type AgentRequest = {
   datasetId: string;
   datasetFile: string;
@@ -34,6 +37,8 @@ export type AgentRequest = {
   editedPaths: string[];
   turns: TurnSummary[];
   message: string;
+  /** Set when the turn was started by a control instead of a typed message. */
+  trigger?: MarkSwitch;
   repair?: RepairRequest;
 };
 

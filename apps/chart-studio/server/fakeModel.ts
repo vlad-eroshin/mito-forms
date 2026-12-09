@@ -23,6 +23,9 @@ export function fakeModel(request: AgentRequest): AgentResponse {
   if (request.repair) {
     return { ...base, text: 'Fixed the field name.', setChart: { spec: request.spec, overrides: [] } };
   }
+  if (request.trigger) {
+    return { ...base, text: `The chart already works as ${request.trigger.to}; no change needed.` };
+  }
   const mark = ['bar', 'line', 'area', 'point'].find(m => text.includes(m));
   if (mark) {
     return {

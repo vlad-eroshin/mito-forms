@@ -12,6 +12,8 @@ export type FailureKind =
   | 'spec_rejected'
   /** The repaired spec failed too; the chart was left as it was. */
   | 'repair_failed'
+  /** The spec changed values the person set by hand without declaring them as overrides. */
+  | 'undeclared_override'
   /** The request to the model did not produce an answer. */
   | 'request_failed';
 

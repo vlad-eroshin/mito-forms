@@ -14,9 +14,16 @@ function describe(column: ColumnSchema) {
 const OUTCOME_NOTE: Partial<Record<Turn['outcome'], { text: string; tone: 'ok' | 'warn' | 'bad' }>> = {
   chart_updated: { text: 'Chart updated', tone: 'ok' },
   chart_repaired: { text: 'Chart updated after one repair', tone: 'warn' },
-  chart_rejected: { text: 'Chart left unchanged: the spec was invalid twice', tone: 'bad' },
+  chart_rejected: { text: 'Chart left unchanged: the proposal was not usable', tone: 'bad' },
+  undone: { text: 'Undone: you kept your own layout', tone: 'warn' },
   failed: { text: 'No answer', tone: 'bad' },
 };
+
+/** What the panel shows while a turn is running. */
+export type Pending = { text: string; auto: boolean };
+
+const MARK_NAME: Record<string, string> = { point: 'Point', bar: 'Bar', line: 'Line', area: 'Area' };
+const markName = (mark: string) => MARK_NAME[mark] ?? mark;
 
 const TONE = {
   ok: 'text-emerald-700',
@@ -50,13 +57,22 @@ const MARKDOWN: Components = {
   ),
 };
 
-function TurnView({ turn }: { turn: Turn }) {
+function TurnView({ turn, onUndo }: { turn: Turn; onUndo?: () => void }) {
   const note = OUTCOME_NOTE[turn.outcome];
   return (
     <li className="flex flex-col gap-1.5" data-testid="turn" data-outcome={turn.outcome}>
-      <div className="self-end rounded-[9px] bg-primary px-3 py-1.5 text-[13px] leading-snug text-primary-foreground">
-        {turn.user}
-      </div>
+      {turn.auto ? (
+        // Started by a control, not a message, so it is shown as an event in the conversation.
+        <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          You switched {markName(turn.auto.from)} to {markName(turn.auto.to)}
+          <span className="h-px flex-1 bg-border" />
+        </div>
+      ) : (
+        <div className="self-end rounded-[9px] bg-primary px-3 py-1.5 text-[13px] leading-snug text-primary-foreground">
+          {turn.user}
+        </div>
+      )}
       {turn.assistant && (
         <div
           data-testid="reply"
@@ -66,6 +82,28 @@ function TurnView({ turn }: { turn: Turn }) {
         </div>
       )}
       {note && <div className={`text-[11px] font-medium ${TONE[note.tone]}`}>{note.text}</div>}
+      {onUndo && (
+        <button
+          type="button"
+          onClick={onUndo}
+          className="cursor-pointer self-start rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+        >
+          Keep my layout
+        </button>
+      )}
+      {turn.restored && turn.restored.length > 0 && (
+        <div className="text-[11px] text-muted-foreground">
+          Kept your{' '}
+          <code className="font-mono text-[10.5px]">{turn.restored.join(', ')}</code>: the model changed{' '}
+          {turn.restored.length === 1 ? 'it' : 'them'} without saying so.
+        </div>
+      )}
+      {turn.forced && turn.forced.length > 0 && (
+        <div className="text-[11px] text-amber-700">
+          The model changed your <code className="font-mono text-[10.5px]">{turn.forced.join(', ')}</code> without
+          saying so, and its chart does not work with your {turn.forced.length === 1 ? 'value' : 'values'}.
+        </div>
+      )}
       {turn.overrides && turn.overrides.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] text-muted-foreground">
           {turn.overrides.map(override => (
@@ -111,17 +149,22 @@ export function AgentPanel({
   turns,
   pending,
   disabled,
+  undoableTurnId,
   onSend,
   onNewChat,
+  onUndo,
 }: {
   schema: ColumnSchema[];
   editedPaths: string[];
   turns: Turn[];
   /** The message being worked on, if any. */
-  pending: string | null;
+  pending: Pending | null;
   disabled: boolean;
+  /** The turn whose layout can still be taken back, if any. */
+  undoableTurnId: string | null;
   onSend: (message: string) => void;
   onNewChat: () => void;
+  onUndo: () => void;
 }) {
   const [draft, setDraft] = useState('');
   const end = useRef<HTMLDivElement>(null);
@@ -130,13 +173,15 @@ export function AgentPanel({
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
-  }, [turns.length, pending]);
+  }, [turns.length, pending?.text]);
 
   const busy = pending !== null;
+  // A mark-switch arrangement can be interrupted by a typed request; a typed request cannot.
+  const blocked = pending !== null && !pending.auto;
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     const message = draft.trim();
-    if (!message || busy || disabled) return;
+    if (!message || blocked || disabled) return;
     setDraft('');
     onSend(message);
   };
@@ -170,15 +215,17 @@ export function AgentPanel({
         )}
         <ul className="m-0 flex list-none flex-col gap-4 p-0">
           {turns.map(turn => (
-            <TurnView key={turn.id} turn={turn} />
+            <TurnView key={turn.id} turn={turn} onUndo={turn.id === undoableTurnId ? onUndo : undefined} />
           ))}
           {busy && (
             <li className="flex flex-col gap-1.5">
-              <div className="self-end rounded-[9px] bg-primary px-3 py-1.5 text-[13px] leading-snug text-primary-foreground">
-                {pending}
-              </div>
+              {!pending.auto && (
+                <div className="self-end rounded-[9px] bg-primary px-3 py-1.5 text-[13px] leading-snug text-primary-foreground">
+                  {pending.text}
+                </div>
+              )}
               <div role="status" className="text-[12px] text-muted-foreground">
-                Working…
+                {pending.auto ? pending.text : 'Working…'}
               </div>
             </li>
           )}
@@ -203,7 +250,7 @@ export function AgentPanel({
           />
           <button
             type="submit"
-            disabled={busy || disabled || draft.trim() === ''}
+            disabled={blocked || disabled || draft.trim() === ''}
             className="cursor-pointer self-end rounded-md bg-primary px-3 py-1 text-[12px] font-medium text-primary-foreground disabled:cursor-default disabled:opacity-40"
           >
             Send

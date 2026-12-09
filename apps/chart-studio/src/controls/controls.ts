@@ -550,3 +550,8 @@ export function editedControlPaths(controls: Control[], before: Spec, after: Spe
   const cause = changed.find(c => JSON.stringify(c.write(before, c.read(after))) === afterJson);
   return (cause ? [cause] : changed).map(c => c.path(after));
 }
+
+/** Paths of every control that reads differently between two specs. Used to mark what the model changed. */
+export function changedControlPaths(controls: Control[], before: Spec, after: Spec): string[] {
+  return controls.filter(c => differs(c.read(before), c.read(after))).map(c => c.path(after));
+}

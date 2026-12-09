@@ -1,4 +1,4 @@
-import type { FunctionComponent } from 'react';
+import { createContext, useContext, type FunctionComponent } from 'react';
 import type {
   FieldsetProps,
   FormInputFieldProps,
@@ -9,16 +9,33 @@ import { createShadcnComponentRegistry } from '@mito-forms/shadcn';
 
 const LABEL = 'text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground';
 
-const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, controlElement }) => (
-  <div className="flex flex-col gap-1.5">
-    {label && (
-      <label htmlFor={id} className={LABEL}>
-        {label}
-      </label>
-    )}
-    {controlElement}
-  </div>
-);
+/** Names of the controls whose value the model set most recently. Supplied by the app. */
+export const ModelChangedContext = createContext<ReadonlySet<string>>(new Set());
+
+const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, controlElement, customProps }) => {
+  const byModel = useContext(ModelChangedContext).has(String(customProps?.control ?? ''));
+  return (
+    <div className="flex flex-col gap-1.5" data-by-model={byModel || undefined}>
+      {label && (
+        <div className="flex items-center gap-1.5">
+          <label htmlFor={id} className={LABEL}>
+            {label}
+          </label>
+          {byModel && (
+            <span
+              className="flex items-center gap-1 text-[10px] font-medium text-[#B45309]"
+              title="The model set this. Changing it yourself makes it yours again."
+            >
+              <span className="size-1.5 rounded-full bg-edited" aria-hidden="true" />
+              set by model
+            </span>
+          )}
+        </div>
+      )}
+      {controlElement}
+    </div>
+  );
+};
 
 /** Section of the controls panel. The heading is a button that folds the section away. */
 const StudioFieldset: FunctionComponent<FieldsetProps> = ({

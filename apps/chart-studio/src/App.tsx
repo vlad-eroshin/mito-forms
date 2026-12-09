@@ -2,44 +2,79 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { DataStatus, FormEditor, ResultFormat, type DataSourceState, type ParamsMap } from '@mito-forms/core';
 import { runTurn } from './agent/runTurn';
 import { loadTurns, saveTurns, type Turn } from './agent/turnLog';
-import { AgentPanel } from './components/AgentPanel';
+import { AgentPanel, type Pending } from './components/AgentPanel';
 import { ChartView } from './components/ChartView';
 import { SpecPanel } from './components/SpecPanel';
-import { buildControls, COLUMNS_SOURCE, editedControlPaths } from './controls/controls';
+import { buildControls, changedControlPaths, COLUMNS_SOURCE, editedControlPaths } from './controls/controls';
 import { buildDeclaration } from './controls/declaration';
-import { studioRegistry } from './controls/registry';
+import { ModelChangedContext, studioRegistry } from './controls/registry';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
 import type { Spec } from './spec/spec';
 
-/** Everything the app stores. The chart, the controls and the spec panel are all derived from it. */
-type StudioState = { datasetId: DatasetId; spec: Spec; editedPaths: string[] };
+/**
+ * Everything the app stores about the chart. The chart, the controls and the spec panel are all
+ * derived from `spec`. The two path lists record who last set what:
+ *   editedPaths  set by the person; the model must keep these or declare an override
+ *   modelPaths   set by the model; shown with a marker until the person changes them
+ */
+type StudioState = { datasetId: DatasetId; spec: Spec; editedPaths: string[]; modelPaths: string[] };
+type ChartState = Pick<StudioState, 'spec' | 'editedPaths' | 'modelPaths'>;
 
 type StudioAction =
   | { type: 'selectDataset'; datasetId: DatasetId }
   | { type: 'userEdit'; spec: Spec; paths: string[] }
-  | { type: 'modelEdit'; spec: Spec };
+  | { type: 'modelEdit'; spec: Spec; changedPaths: string[]; releasedPaths: string[] }
+  | { type: 'restore'; chart: ChartState };
+
+const without = (list: string[], remove: string[]) => list.filter(item => !remove.includes(item));
+const union = (list: string[], add: string[]) => Array.from(new Set([...list, ...add]));
 
 function studioReducer(state: StudioState, action: StudioAction): StudioState {
   switch (action.type) {
     case 'selectDataset':
-      return { datasetId: action.datasetId, spec: getDatasetInfo(action.datasetId).defaultSpec, editedPaths: [] };
+      return {
+        datasetId: action.datasetId,
+        spec: getDatasetInfo(action.datasetId).defaultSpec,
+        editedPaths: [],
+        modelPaths: [],
+      };
     case 'userEdit':
       return {
         ...state,
         spec: action.spec,
-        editedPaths: Array.from(new Set([...state.editedPaths, ...action.paths])),
+        editedPaths: union(state.editedPaths, action.paths),
+        modelPaths: without(state.modelPaths, action.paths),
       };
-    case 'modelEdit':
-      // A validated spec from the model replaces the chart; hand-edit tracking is left alone.
-      return { ...state, spec: action.spec };
+    case 'modelEdit': {
+      // A hand edit the model took over is no longer the person's.
+      const editedPaths = without(state.editedPaths, action.releasedPaths);
+      return {
+        ...state,
+        spec: action.spec,
+        editedPaths,
+        modelPaths: without(union(state.modelPaths, action.changedPaths), editedPaths),
+      };
+    }
+    case 'restore':
+      return { ...state, ...action.chart };
   }
 }
 
-const initialState: StudioState = { datasetId: 'cars', spec: DATASETS[0].defaultSpec, editedPaths: [] };
+const initialState: StudioState = {
+  datasetId: 'cars',
+  spec: DATASETS[0].defaultSpec,
+  editedPaths: [],
+  modelPaths: [],
+};
+
+const AUTO_ARRANGE_KEY = 'chart-studio:auto-arrange';
+
+/** A model layout the person can still take back, and what to go back to. */
+type Undo = { turnId: string; result: Spec; previous: ChartState };
 
 export function App() {
   const [state, dispatch] = useReducer(studioReducer, initialState);
-  const { datasetId, spec, editedPaths } = state;
+  const { datasetId, spec, editedPaths, modelPaths } = state;
   const [dataset, setDataset] = useState<LoadedDataset | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // The spec is hidden until asked for, so the chart gets the full height of the column.
@@ -72,10 +107,10 @@ export function App() {
     }),
     [dataset]
   );
-
-  const handleEdit = useCallback(
-    (next: Spec) => dispatch({ type: 'userEdit', spec: next, paths: editedControlPaths(controls, spec, next) }),
-    [controls, spec]
+  // Controls whose current path the model set, for the "set by model" marker.
+  const modelChanged = useMemo(
+    () => new Set(controls.filter(c => modelPaths.includes(c.path(spec))).map(c => c.name)),
+    [controls, modelPaths, spec]
   );
 
   const info = getDatasetInfo(datasetId);
@@ -83,45 +118,118 @@ export function App() {
 
   // The conversation lives in the browser, one per dataset; the agent function keeps nothing.
   const [turns, setTurns] = useState<Turn[]>(() => loadTurns(datasetId));
-  const [pending, setPending] = useState<string | null>(null);
-  const inFlight = useRef<AbortController | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [undo, setUndo] = useState<Undo | null>(null);
+  const [autoArrange, setAutoArrange] = useState(() => localStorage.getItem(AUTO_ARRANGE_KEY) !== 'off');
+  const inFlight = useRef<{ controller: AbortController; auto: boolean } | null>(null);
+  // Async turns read the newest state through these, not the values captured when they started.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const turnsRef = useRef(turns);
+  turnsRef.current = turns;
 
   useEffect(() => {
     setTurns(loadTurns(datasetId));
     setPending(null);
+    setUndo(null);
     // Switching dataset abandons a turn still in flight: its answer is about another dataset.
-    return () => inFlight.current?.abort();
+    return () => inFlight.current?.controller.abort();
   }, [datasetId]);
 
-  const handleSend = useCallback(
-    async (message: string) => {
+  const commitTurns = useCallback(
+    (next: Turn[]) => {
+      turnsRef.current = next;
+      setTurns(next);
+      saveTurns(datasetId, next);
+    },
+    [datasetId]
+  );
+
+  /** Run one turn against the given chart state and apply whatever comes back. */
+  const startTurn = useCallback(
+    async (message: string, chart: Pick<ChartState, 'spec' | 'editedPaths'>, markSwitch?: { from: string; to: string }) => {
       if (!dataset || dataset.info.id !== datasetId) return;
+      inFlight.current?.controller.abort();
       const controller = new AbortController();
-      inFlight.current = controller;
-      setPending(message);
+      inFlight.current = { controller, auto: !!markSwitch };
+      setPending(markSwitch ? { auto: true, text: 'Arranging the chart for the new mark…' } : { auto: false, text: message });
       try {
         const result = await runTurn(
-          message,
-          { datasetId, datasetFile: info.file, schema: dataset.schema, rows: dataset.rows, spec, editedPaths, turns },
+          {
+            message,
+            datasetId,
+            datasetFile: info.file,
+            schema: dataset.schema,
+            rows: dataset.rows,
+            spec: chart.spec,
+            editedPaths: chart.editedPaths,
+            turns: turnsRef.current,
+            trigger: markSwitch && { type: 'mark_switch', ...markSwitch },
+            latest: () => stateRef.current,
+          },
           controller.signal
         );
         if (controller.signal.aborted) return;
-        if (result.spec) dispatch({ type: 'modelEdit', spec: result.spec });
-        const next = [...turns, result.turn];
-        setTurns(next);
-        saveTurns(datasetId, next);
+        if (result.spec) {
+          const before = stateRef.current;
+          dispatch({
+            type: 'modelEdit',
+            spec: result.spec,
+            changedPaths: changedControlPaths(controls, before.spec, result.spec),
+            releasedPaths: result.releasedPaths ?? [],
+          });
+          // Only a layout the person did not ask for in words gets an undo.
+          setUndo(markSwitch ? { turnId: result.turn.id, result: result.spec, previous: before } : null);
+        }
+        // An answer the person has already moved past is not worth a line in the conversation.
+        if (result.turn.outcome !== 'superseded') commitTurns([...turnsRef.current, result.turn]);
         setPending(null);
+        inFlight.current = null;
       } catch {
-        // Aborted by a dataset switch; the effect above has already reset the panel.
+        // Aborted: replaced by a newer turn, or the dataset changed. Whoever aborted owns the panel now.
       }
     },
-    [dataset, datasetId, info.file, spec, editedPaths, turns]
+    [commitTurns, controls, dataset, datasetId, info.file]
+  );
+
+  const handleEdit = useCallback(
+    (next: Spec) => {
+      const paths = editedControlPaths(controls, spec, next);
+      dispatch({ type: 'userEdit', spec: next, paths });
+      const from = spec.mark.type;
+      const to = next.mark.type;
+      // A typed request in flight wins: its answer will be fitted to this edit when it lands.
+      const chatBusy = inFlight.current !== null && !inFlight.current.auto;
+      if (autoArrange && from !== to && !chatBusy) {
+        void startTurn('', { spec: next, editedPaths: union(editedPaths, paths) }, { from, to });
+      }
+    },
+    [autoArrange, controls, editedPaths, spec, startTurn]
+  );
+
+  const handleSend = useCallback(
+    (message: string) => void startTurn(message, { spec, editedPaths }),
+    [editedPaths, spec, startTurn]
   );
 
   const handleNewChat = useCallback(() => {
-    setTurns([]);
-    saveTurns(datasetId, []);
-  }, [datasetId]);
+    commitTurns([]);
+    setUndo(null);
+  }, [commitTurns]);
+
+  // The undo stays on offer only while the chart is still exactly what the model produced.
+  const undoableTurnId = undo && undo.result === spec ? undo.turnId : null;
+  const handleUndo = useCallback(() => {
+    if (!undo) return;
+    dispatch({ type: 'restore', chart: undo.previous });
+    commitTurns(turnsRef.current.map(turn => (turn.id === undo.turnId ? { ...turn, outcome: 'undone' } : turn)));
+    setUndo(null);
+  }, [commitTurns, undo]);
+
+  const toggleAutoArrange = useCallback((on: boolean) => {
+    setAutoArrange(on);
+    localStorage.setItem(AUTO_ARRANGE_KEY, on ? 'on' : 'off');
+  }, []);
 
   return (
     // Fixed to the viewport so the page itself never scrolls: the toolbar stays put and each
@@ -157,17 +265,28 @@ export function App() {
           <aside className="relative w-[280px] flex-none overflow-y-auto border-r border-border bg-card px-4 py-[18px]">
             <div className="mb-3.5 text-[13px] font-semibold">Chart controls</div>
             {ready && (
-              <FormEditor<Spec>
-                key={datasetId}
-                editorMetadata={declaration}
-                initialData={spec}
-                data={spec}
-                onChange={handleEdit}
-                dataSourceStates={dataSources}
-                componentRegistry={studioRegistry}
-                contextParams={spec as ParamsMap}
-              />
+              <ModelChangedContext.Provider value={modelChanged}>
+                <FormEditor<Spec>
+                  key={datasetId}
+                  editorMetadata={declaration}
+                  initialData={spec}
+                  data={spec}
+                  onChange={handleEdit}
+                  dataSourceStates={dataSources}
+                  componentRegistry={studioRegistry}
+                  contextParams={spec as ParamsMap}
+                />
+              </ModelChangedContext.Provider>
             )}
+            <label className="mt-3 flex cursor-pointer items-start gap-2 border-t border-border pt-3 text-[12px] leading-snug text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={autoArrange}
+                onChange={e => toggleAutoArrange(e.target.checked)}
+                className="mt-0.5 cursor-pointer accent-[var(--primary)]"
+              />
+              Arrange the chart for me when I change the mark
+            </label>
           </aside>
 
           <main className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-5">
@@ -203,8 +322,10 @@ export function App() {
             turns={turns}
             pending={pending}
             disabled={!ready}
+            undoableTurnId={undoableTurnId}
             onSend={handleSend}
             onNewChat={handleNewChat}
+            onUndo={handleUndo}
           />
         </div>
       </div>

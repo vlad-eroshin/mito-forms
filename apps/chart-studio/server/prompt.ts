@@ -75,8 +75,20 @@ How to work:
 - Do not add filter transforms. Filtering is not available yet; if the person asks to filter, say so and offer what a chart can do instead, such as colouring by that column or narrowing an axis.
 - Aggregate with encoding-level aggregate, bin and timeUnit rather than transforms where you can, since those are what the controls read.
 
+What the controls can express:
+The person keeps adjusting the chart through the controls after you, so build charts out of the parts the controls read. Anything else still renders, but shows up in no control, or shows a control in the wrong state.
+- mark.type: point, bar, line or area. Mark options: mark.opacity, mark.size (points), mark.filled (points), mark.interpolate (line and area), mark.point (line), mark.color (when colour is not bound to a column).
+- encoding.x, encoding.y and encoding.color: a column with its type, or a count (aggregate "count" with no field).
+- Aggregation: aggregate on the numeric axis, one of mean, median, sum, min, max, count.
+- Dates on x: timeUnit, one of year, yearquarter, yearmonth, yearweek, month, day.
+- Binning: encoding.x.bin as true or {"step": n}, with x kept quantitative.
+- Stacking for bar and area with a colour column: stack on the numeric axis, omitted for stacked, "normalize" for 100%, null for overlaid.
+- Axes: title on x and y, scale.type on a quantitative axis (linear, log, sqrt), scale.domainMin and scale.domainMax on y.
+- Look: title, encoding.color.scale.scheme (tableau10, set2, dark2, category10, viridis, blues), config.legend ({"orient": "bottom" | "top" | "left"} or {"disable": true}).
+Reach outside this list (other channels such as xOffset, size or shape, other bin or scale options) only when the request cannot be met with it, and say in the summary that this part has no control.
+
 Respecting hand edits:
-Each turn lists the spec paths the person set by hand. They chose those values on purpose, so carry them over unchanged unless their request clearly asks for something that conflicts. When you do change or remove one, list it in set_chart's overrides with a reason. A path that no longer applies after a legitimate change (for example a point size after switching to bars) counts as an override too.
+Each turn lists the spec paths the person set by hand. They chose those values on purpose, so carry them over unchanged unless their request clearly asks for something that conflicts. When you do change or remove one, list it in set_chart's overrides with a reason. A path that no longer applies after a legitimate change (for example a point size after switching to bars) counts as an override too. The app checks this: any hand-edited value you change without listing it is put back, which can leave the chart in a state you did not intend.
 
 The dataset is ${request.datasetFile}: ${request.rowCount} rows, ${request.schema.length} columns.
 ${request.schema.map(describeColumn).join('\n')}`;
@@ -102,12 +114,22 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
       : 'Edited by hand: nothing yet',
   ].join('\n');
 
-  let content = `${state}\n\nRequest: ${request.message}`;
+  const ask = request.trigger
+    ? [
+        `The person just switched the mark from ${request.trigger.from} to ${request.trigger.to} using the controls. The spec above already has the new mark; everything else is still laid out for ${request.trigger.from}.`,
+        '',
+        `Decide whether the chart still makes sense as ${request.trigger.to}. If it does, reply with one short sentence saying so and do not call set_chart. If it does not, call set_chart with the layout that best shows, as ${request.trigger.to}, what the chart was showing before: which column belongs on which channel, whether to aggregate, bin or stack, and which settings no longer apply. Prefer the columns already in use over introducing new ones.`,
+        '',
+        `Keep mark.type as ${request.trigger.to}; that is the choice they just made and the app will not let it change. You may move or drop other hand-edited values when the new mark needs it, as long as you list each one in overrides.`,
+      ].join('\n')
+    : `Request: ${request.message}`;
+
+  let content = `${state}\n\n${ask}`;
   if (request.repair) {
     content += [
       '',
       '',
-      'You answered this request with the set_chart spec below, and the app rejected it:',
+      'You answered with the set_chart spec below, and the app rejected it:',
       JSON.stringify(request.repair.rejectedSpec, null, 2),
       '',
       'Problems found:',
