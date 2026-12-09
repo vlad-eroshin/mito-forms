@@ -335,7 +335,7 @@ export function App() {
                 {loadError}
               </div>
             )}
-            {ready && <ChartView spec={heldSpec ?? spec} rows={dataset.rows} busy={pending?.auto ? pending.text : null} />}
+            {ready && <ChartView spec={heldSpec ?? spec} rows={dataset.rows} schema={dataset.schema} busy={pending?.auto ? pending.text : null} />}
             {showSpec && (
               <div id="spec-panel" className="flex-none">
                 <SpecPanel spec={spec} />

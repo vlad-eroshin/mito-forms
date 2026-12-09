@@ -1,4 +1,4 @@
-import type { Row } from '../data/schema';
+import type { ColumnSchema, Row } from '../data/schema';
 
 export type ChannelDef = {
   field?: string;
@@ -30,7 +30,14 @@ export type MarkDef = {
 export type Spec = {
   title?: string;
   mark: MarkDef;
-  encoding: { x?: ChannelDef; y?: ChannelDef; color?: ChannelDef; [channel: string]: ChannelDef | undefined };
+  encoding: {
+    x?: ChannelDef;
+    y?: ChannelDef;
+    color?: ChannelDef;
+    size?: ChannelDef;
+    facet?: ChannelDef & { columns?: number };
+    [channel: string]: ChannelDef | undefined;
+  };
   transform?: unknown[];
   config?: Record<string, unknown>;
   [key: string]: unknown;
@@ -55,18 +62,84 @@ const THEME = {
   legend: { labelColor: '#57534E', titleColor: '#78716C', titleFontWeight: 500 },
 };
 
+/** Pixel size of the area the chart is drawn in. */
+export type Box = { width: number; height: number };
+
+export type Sizing = {
+  width: unknown;
+  height: unknown;
+  autosize?: unknown;
+  /** Whether the chart stretches to fill the box in each direction, or sets its own size and scrolls. */
+  fillsWidth: boolean;
+  fillsHeight: boolean;
+};
+
+/** Narrowest a bar or row may get before the chart grows and scrolls instead of squeezing. */
+const X_STEP = 18;
+const Y_STEP = 16;
+export const DEFAULT_FACET_COLUMNS = 3;
+
+/** How many bands a discrete axis needs, or 0 when the axis is continuous. */
+function bandCount(channel: ChannelDef | undefined, schema: ColumnSchema[]): number {
+  if (!channel?.field || channel.bin || channel.timeUnit) return 0;
+  if (channel.type !== 'nominal' && channel.type !== 'ordinal') return 0;
+  return schema.find(column => column.name === channel.field)?.cardinality ?? 0;
+}
+
+/**
+ * Decide how big the chart is. Normally it fills its box. Two cases cannot: an axis with more
+ * categories than fit (each gets a fixed step and the chart scrolls), and small multiples (each
+ * panel gets a fixed size, which Vega-Lite requires, and the grid scrolls if it is tall).
+ */
+export function chartSizing(spec: Spec, schema: ColumnSchema[], box: Box): Sizing {
+  const facet = spec.encoding.facet;
+  if (facet?.field) {
+    const columns = Math.max(1, Number(facet.columns) || DEFAULT_FACET_COLUMNS);
+    // Room for each panel's own axis, plus the shared legend on the right.
+    const width = Math.max(140, Math.floor((box.width - 120) / columns) - 44);
+    // Share the height between the rows of panels, within sensible limits for one small chart.
+    const panels = schema.find(column => column.name === facet.field)?.cardinality ?? columns;
+    const rows = Math.max(1, Math.ceil(panels / columns));
+    const height = Math.round(Math.min(420, Math.max(140, (box.height - 40) / rows - 64)));
+    return { width, height, fillsWidth: false, fillsHeight: false };
+  }
+
+  const fillsWidth = bandCount(spec.encoding.x, schema) * X_STEP <= box.width - 80;
+  const fillsHeight = bandCount(spec.encoding.y, schema) * Y_STEP <= box.height - 60;
+  return {
+    width: fillsWidth ? 'container' : { step: X_STEP },
+    height: fillsHeight ? 'container' : { step: Y_STEP },
+    autosize:
+      fillsWidth && fillsHeight
+        ? { type: 'fit', contains: 'padding' }
+        : fillsWidth
+          ? { type: 'fit-x', contains: 'padding' }
+          : fillsHeight
+            ? { type: 'fit-y', contains: 'padding' }
+            : undefined,
+    fillsWidth,
+    fillsHeight,
+  };
+}
+
 /** The spec handed to Vega: the user's spec plus rows, sizing and the app theme. */
-export function toRenderSpec(spec: Spec, rows: Row[]): Record<string, unknown> {
+export function toRenderSpec(spec: Spec, rows: Row[], sizing: Pick<Sizing, 'width' | 'height' | 'autosize'>): Record<string, unknown> {
   const { title: _title, config, mark, ...rest } = spec;
+  const encoding = { ...spec.encoding };
+  if (encoding.facet?.field && !encoding.facet.columns) {
+    // Without a column count Vega-Lite lays every panel out in one long row.
+    encoding.facet = { ...encoding.facet, columns: DEFAULT_FACET_COLUMNS };
+  }
   return {
     $schema: VEGA_LITE_SCHEMA,
     ...rest,
+    encoding,
     // Keep marks inside the plot when the user narrows an axis domain.
     mark: { clip: true, ...mark },
     data: { values: rows },
-    width: 'container',
-    height: 'container',
-    autosize: { type: 'fit', contains: 'padding' },
+    width: sizing.width,
+    height: sizing.height,
+    ...(sizing.autosize ? { autosize: sizing.autosize } : {}),
     config: mergeConfig(THEME, config ?? {}),
   };
 }

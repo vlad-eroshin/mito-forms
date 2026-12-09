@@ -10,7 +10,7 @@ import {
   type ParamValue,
 } from '@mito-forms/core';
 import type { ColumnSchema } from '../data/schema';
-import type { ChannelDef, Spec } from '../spec/spec';
+import { DEFAULT_FACET_COLUMNS, type ChannelDef, type Spec } from '../spec/spec';
 
 /**
  * One chart control: a mito-forms field bound to a place in the Vega-Lite spec.
@@ -120,6 +120,10 @@ export const CONDITIONS = {
   lineLike: oneOf(MARK, ['line', 'area']),
   isLine: `${MARK} == 'line'`,
   colorBound: '_CONTEXT.encoding.color.field',
+  /** Anything that draws a legend: colour or size bound to a column. */
+  hasLegend: '_CONTEXT.encoding.color.field || _CONTEXT.encoding.size.field',
+  sizeUnbound: `${oneOf(MARK, ['point', 'circle'])} && !_CONTEXT.encoding.size.field`,
+  faceted: '_CONTEXT.encoding.facet.field',
   colorUnbound: '!_CONTEXT.encoding.color.field',
 };
 
@@ -152,7 +156,9 @@ function bindChannel(spec: Spec, channel: string, value: string, schema: ColumnS
   }
   const column = schema.find(c => c.name === value);
   if (!column) return spec;
-  return setPath(spec, `encoding.${channel}`, { field: column.name, type: column.type });
+  // Panels need distinct values to split on, so a number is treated as a set of categories there.
+  const type = channel === 'facet' && column.type === 'quantitative' ? 'ordinal' : column.type;
+  return setPath(spec, `encoding.${channel}`, { field: column.name, type });
 }
 
 type PathDef = { name: string; fieldset: string; render?: string; label: string; path: string };
@@ -291,6 +297,44 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       read: spec => channelFieldValue(spec.encoding.color),
       write: (spec, value) => bindChannel(spec, 'color', String(value), schema),
     }),
+    custom({
+      name: 'sizeField',
+      fieldset: 'chart',
+      path: () => 'encoding.size.field',
+      render: CONDITIONS.pointLike,
+      // Binding point size to a number makes a bubble chart.
+      field: {
+        type: 'select',
+        label: 'Size by',
+        dataBindings: columnOptions([{ value: NONE, label: 'None' }]),
+      },
+      read: spec => channelFieldValue(spec.encoding.size),
+      write: (spec, value) => bindChannel(spec, 'size', String(value), schema),
+    }),
+    custom({
+      name: 'facetField',
+      fieldset: 'chart',
+      path: () => 'encoding.facet.field',
+      // One small chart per value of the column, sharing axes.
+      field: {
+        type: 'select',
+        label: 'Panels by',
+        dataBindings: columnOptions([{ value: NONE, label: 'None' }]),
+      },
+      read: spec => channelFieldValue(spec.encoding.facet),
+      write: (spec, value) => bindChannel(spec, 'facet', String(value), schema),
+    }),
+    pathSlider({
+      name: 'facetColumns',
+      fieldset: 'chart',
+      label: 'Panels per row',
+      path: 'encoding.facet.columns',
+      min: 1,
+      max: 6,
+      step: 1,
+      fallback: DEFAULT_FACET_COLUMNS,
+      render: CONDITIONS.faceted,
+    }),
 
     // Data shaping: depends on what the axes hold.
     custom({
@@ -406,7 +450,8 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       max: 300,
       step: 10,
       fallback: 30,
-      render: CONDITIONS.pointLike,
+      // With size bound to a column, the data sets each point's size.
+      render: CONDITIONS.sizeUnbound,
     }),
     pathSwitch({
       name: 'filled',
@@ -518,7 +563,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       name: 'legend',
       fieldset: 'look',
       path: () => 'config.legend',
-      render: CONDITIONS.colorBound,
+      render: CONDITIONS.hasLegend,
       field: {
         type: 'select',
         label: 'Legend',
@@ -527,6 +572,11 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
           ['bottom', 'Bottom'],
           ['top', 'Top'],
           ['left', 'Left'],
+          // The corner positions sit inside the plot, which leaves the chart its full width.
+          ['top-left', 'Inside, top left'],
+          ['top-right', 'Inside, top right'],
+          ['bottom-left', 'Inside, bottom left'],
+          ['bottom-right', 'Inside, bottom right'],
           ['hidden', 'Hidden'],
         ]),
       },

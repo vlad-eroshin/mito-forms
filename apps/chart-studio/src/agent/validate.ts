@@ -179,7 +179,8 @@ function countMarks(node: SceneNode | undefined): number {
 async function checkRenders(spec: Spec, rows: Row[]): Promise<string | null> {
   const [vegaLite, vega] = await Promise.all([import('vega-lite'), import('vega')]);
   try {
-    const full = { ...toRenderSpec(spec, rows), width: 400, height: 300 };
+    // Size does not matter off-screen; for small multiples this is the size of one panel.
+    const full = toRenderSpec(spec, rows, { width: 400, height: 300 });
     const compiled = vegaLite.compile(full as never).spec;
     const view = new vega.View(vega.parse(compiled), { renderer: 'none' });
     await view.runAsync();
