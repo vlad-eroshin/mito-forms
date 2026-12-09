@@ -173,6 +173,25 @@ Disable field if user indicated that he has a car
 - [JMESPath Tutorial](https://jmespath.org/tutorial.html)
 - [JMESPath Examples](https://jmespath.org/examples.html)
 
+## Showcase: Chart Studio
+
+**[apps/chart-studio](apps/chart-studio)** — a model emits a Vega-Lite spec, Mito Forms gives you real
+controls over it. Ask for a chart in plain language, then adjust it by moving controls instead of asking again.
+
+It is the clearest demonstration of what a declaration-driven runtime buys you. The chart controls are
+authored once, and each one carries a condition evaluated against the current spec — `stack` appears when
+the mark is stackable and a colour field is bound, `interpolate` when the mark is a line or an area, `timeUnit` when the
+x encoding is temporal. Switch from bar to line and the panel reshapes itself. Nothing regenerated it; the
+conditions re-evaluated.
+
+```bash
+echo 'CHART_STUDIO_MODEL=fake' > apps/chart-studio/.env.local   # no API key needed
+pnpm --filter @mito-forms/chart-studio dev
+```
+
+See the [Chart Studio README](apps/chart-studio) for the architecture, the agent contract, and how hand
+edits are protected from the model.
+
 ## Packages
 
 The core runtime plus two adapters. Pick the adapter that matches your UI kit, or write your own registry.
@@ -182,6 +201,7 @@ The core runtime plus two adapters. Pick the adapter that matches your UI kit, o
 | [`@mito-forms/core`](libs/core)      | UI-kit-agnostic runtime: registry, state, expressions, data binding                                             |
 | [`@mito-forms/shadcn`](libs/shadcn)  | [shadcn/ui](https://ui.shadcn.com/) and Tailwind CSS adapter: inputs, layouts, tabs, list editors                |
 | [`@mito-forms/bulma`](libs/bulma)    | [Bulma](https://bulma.io/) adapter: inputs, layouts, tabs, list editors                                         |
+| [`chart-studio`](apps/chart-studio)  | Demo app (not published): agent-driven Vega-Lite editing on the shadcn adapter                                   |
 
 ## Development
 
@@ -196,6 +216,7 @@ This will:
 - Build `libs/core`
 - Build `libs/shadcn`
 - Build `libs/bulma`
+- Type-check and build `apps/chart-studio`
 
 ### Developing locally
 

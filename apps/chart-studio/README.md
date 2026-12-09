@@ -1,0 +1,204 @@
+# Chart Studio
+
+A demo app for [Mito Forms](../../README.md). A model emits a [Vega-Lite](https://vega.github.io/vega-lite/) spec; Mito Forms gives you real controls over it.
+
+Ask for a chart in plain language, then adjust it by moving controls instead of asking again.
+
+## Why it exists
+
+Chat is a good way to say what you want and a poor way to say how much. "A slightly darker blue", "cut the y-axis at 45", "a bit wider" — you can type those, but you cannot land them; you iterate toward an approximation. And a text box never tells you that faceting was available in the first place.
+
+So this app splits the work:
+
+> **Language for intent. Controls for parameters.**
+
+The model picks the chart. You adjust it. Nothing in the panel costs a round trip, a token, or a chance that the model quietly changes something else while it is in there.
+
+The second half matters as much as the first. When you re-prompt, the model regenerates the whole spec and may drop a choice you had already settled. When you move a control, exactly one thing changes.
+
+## Run it
+
+From the repository root:
+
+```bash
+pnpm install
+pnpm --filter @mito-forms/chart-studio dev
+```
+
+The app runs on <http://localhost:5183>.
+
+### Without an API key
+
+```bash
+echo 'CHART_STUDIO_MODEL=fake' > apps/chart-studio/.env.local
+```
+
+A stand-in model that understands mark names (`bar`, `line`, `area`, `point`) plus two words for exercising the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
+
+### With a real model
+
+```bash
+# apps/chart-studio/.env.local
+ANTHROPIC_API_KEY=sk-ant-...
+CHART_STUDIO_MODEL=claude-opus-5-5   # optional; this is the default
+```
+
+The key is read by the Vite dev server and never reaches the browser.
+
+## The division of labour
+
+The interesting design decision in this app, and the reason it needs a declarative runtime rather than a settings panel:
+
+**The runtime owns the chart controls.** Which knobs a chart has follows from the Vega-Lite grammar — finite, knowable, the same for every dataset. So they are authored once as a single declaration, and each control carries a JMESPath condition evaluated against the current spec:
+
+| Control | Appears when |
+| :------ | :----------- |
+| `stack` | the mark is stackable and a colour field is bound |
+| `size` | the mark is point-like and size is unbound |
+| `interpolate` | the mark is a line or an area |
+| `aggregate` | one axis is a category, a date or binned ranges and the other is a number |
+| `timeUnit` | the x encoding is temporal, or its column is a date |
+| `binXStep` | x holds a numeric column and binning is on (likewise for y and colour) |
+| `facetColumns` | a facet field is bound |
+
+Switch the mark from bar to line and the panel reshapes itself. Nobody regenerated it — the conditions re-evaluated. A fieldset whose controls are all conditional disappears entirely when none of them applies.
+
+**The model owns the spec.** It decides what the chart should be. It does not author controls, and it never writes a predicate while you drag something.
+
+## How it is put together
+
+```
+src/
+  spec/          the Vega-Lite spec — the single source of truth
+  data/          dataset loading and column-schema derivation
+  controls/      the control list, the declaration built from it, the component registry
+  agent/         the wire protocol, validation, hand-edit enforcement, the failure log
+  components/    chart view, agent panel, spec panel
+server/          the agent function, its prompt and tool schema, the offline stand-in
+```
+
+**One state object: the spec.** The chart is `vegaEmbed(spec)`. The control panel is a Mito Forms declaration rendered *over* the spec — it reads its values from the spec on every render and writes patches back. It holds no copy of its own, so the controls and the chart cannot drift apart.
+
+Controls that map cleanly to a spec path are emitted as plain declared fields with a `dataPath`; Mito Forms reads and writes them with no code. Only the ones with real logic get a `value` function and a share of the fieldset's reducer.
+
+**The server function is a plain `Request -> Response` handler** with no state. It runs as Vite middleware in development and unchanged on any serverless host. It owns the prompt, the tool schema, the model choice and the key.
+
+## The flow
+
+How the control panel is generated, how a value you set reaches the chart, and where the agent comes in:
+
+```mermaid
+flowchart TD
+    rows[("Dataset rows")] --> schema["Column schema<br/>deriveSchema"]
+    schema --> controls["Control list<br/>buildControls"]
+    controls --> decl["Mito Forms declaration<br/>buildDeclaration"]
+
+    spec{{"Vega-Lite spec<br/>the single source of truth"}}
+
+    decl --> editor["FormEditor<br/>the control panel"]
+    schema -. "column options" .-> editor
+    spec -- "field values and<br/>render conditions" --> editor
+    editor -- "you move a control:<br/>dataPath write or reducer" --> edit["handleEdit<br/>records the edited path"]
+    edit --> spec
+
+    spec --> chart["Chart<br/>vegaEmbed"]
+    rows --> chart
+
+    you(["You type a request"]) --> turn["Agent turn"]
+    edit -. "mark switched" .-> turn
+    spec -- "current spec and<br/>hand-edited paths" --> turn
+    schema -- "column summary,<br/>never the rows" --> turn
+    turn -- "validated spec,<br/>hand edits enforced" --> spec
+```
+
+The declaration is built once per dataset, from the column schema. After that nothing regenerates it: every change, yours or the model's, lands in the spec, and the panel re-reads its values and re-evaluates its conditions from there.
+
+## The agent contract
+
+One tool, `set_chart`, taking a complete spec, a one-line summary for the user, and a list of declared overrides. The model receives a summary of each column (type, distinct count, range, missing count and five sample values) — never the rows — plus the current spec, the paths you have edited by hand, and a condensed log of earlier turns. Only the current spec travels, so a long conversation does not grow the request.
+
+Three things can start a turn besides typing:
+
+- **`suggest`** — a dataset opened for the first time asks for a good starting chart. Asked once per dataset.
+- **`mark_switch`** — you changed the mark in the controls, and the model is asked to rearrange the encodings to suit.
+- **`fix`** — "Fix this chart": the model is asked to find what is wrong and correct it.
+
+### Hand edits are enforced, not requested
+
+A value you set by hand stays as it is unless the model lists that path in `overrides` with a reason you can read. Anything changed silently is **put back** before the spec reaches the chart, and the silent change is written to the failure log.
+
+One exception: if putting the values back leaves a spec that no longer validates, the model's version is kept and the turn says plainly which hand edits it took over.
+
+Some paths are locked even against a declared override — the choice you made in the same gesture that started the turn, such as the mark you just switched to.
+
+### Validation and repair
+
+Model output is normalised (runtime keys dropped, `mark` coerced to object form), then checked in stages before it touches the view: single-view with no filter transforms, every encoded field a real column, valid against the Vega-Lite schema, compiles, and draws at least one mark for the dataset. On failure the errors go back to the model once, for one repair attempt. If the repair fails too, the chart is left exactly as it was.
+
+One turn, end to end:
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant F as Agent function
+    participant M as Model
+
+    B->>F: column summary, current spec, edited paths, turn log, request
+    F->>M: prompt and the set_chart tool
+    M-->>F: set_chart(spec, summary, overrides)
+    F-->>B: proposed spec
+    Note over B: validate
+
+    opt spec rejected
+        B->>F: the same request, plus the rejected spec and its errors
+        F->>M: one repair attempt
+        M-->>F: set_chart(spec, summary, overrides)
+        F-->>B: repaired spec
+        Note over B: validate again
+    end
+
+    alt spec is valid
+        Note over B: enforce hand edits, undo undeclared changes
+        Note over B: spec applied, chart and controls re-read it
+    else still invalid
+        Note over B: chart left as it was, failure logged
+    end
+```
+
+## The failure log
+
+The most useful output of this demo is the list of things the model got wrong, so it is captured rather than remembered:
+
+| Kind | Meaning |
+| :--- | :------ |
+| `spec_rejected` | a spec failed validation and went back for repair |
+| `repair_failed` | the repair failed too; the chart was left alone |
+| `undeclared_override` | the model changed a hand-edited value without declaring it |
+| `request_failed` | the turn produced no answer |
+
+Entries go to `localStorage` and, in development, append to `failure-log.jsonl` next to the app.
+
+## Datasets
+
+Four from [`vega-datasets`](https://github.com/vega/vega-datasets), each exercising something different:
+
+| Dataset | What it is for |
+| :------ | :------------- |
+| `cars.json` | the canonical one — mixed types, a long-tailed numeric, a three-value categorical |
+| `penguins.json` | a clean scatter with three species; the happy path |
+| `seattle-weather.csv` | temporal data, which forces time-unit and date-sort controls |
+| `movies.json` | messy — nulls and a high-cardinality title column |
+
+Each dataset keeps its own chart and conversation in `localStorage`, so a reload brings back the chart the conversation was about.
+
+## Deploying
+
+The agent function is host-agnostic: a `Request -> Response` handler with no Node built-ins in its path. Point a serverless route at `/api/agent` to `handleAgentRequest` from `server/agent.ts`, pass `ANTHROPIC_API_KEY` and optionally `CHART_STUDIO_MODEL` as environment variables, and serve the Vite build as static files.
+
+## Not here
+
+Persistence beyond the browser, accounts, sharing, multiple charts at once, export beyond copying the spec, a mobile layout. This is a demonstration of an idea, not a product.
+
+## Licence
+
+MIT, as the rest of the repository.
