@@ -59,7 +59,7 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
           type="button"
           onClick={onCollapse}
           aria-expanded={!collapsed}
-          className={`${SECTION} w-[calc(100%+2rem)] cursor-pointer justify-between text-left outline-none hover:bg-[#EEEDEB] focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/30`}
+          className={`${SECTION} w-[calc(100%+2rem)] cursor-pointer justify-between text-left outline-none hover:bg-panel focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/30`}
         >
           {legend}
           <svg
@@ -96,7 +96,7 @@ const Segmented: FunctionComponent<FormInputFieldProps> = ({ config, value, onCh
           className={[
             'flex-1 cursor-pointer py-[7px] text-xs',
             index > 0 ? 'border-l border-border' : '',
-            selected ? 'bg-primary font-medium text-primary-foreground' : 'bg-card text-[#57534E] hover:bg-muted',
+            selected ? 'bg-primary font-medium text-primary-foreground' : 'bg-card text-strong hover:bg-muted',
           ].join(' ')}
         >
           {option.label}

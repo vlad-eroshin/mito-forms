@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 export function Logo({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="flex-none">
-      <rect width="32" height="32" rx="8" fill="var(--primary)" />
+      <rect width="32" height="32" rx="8" fill="#6366f1" />
       <rect x="7" y="18" width="4.5" height="7" rx="1.2" fill="#fff" opacity=".7" />
       <rect x="13.75" y="13" width="4.5" height="12" rx="1.2" fill="#fff" opacity=".85" />
       <rect x="20.5" y="16" width="4.5" height="9" rx="1.2" fill="#fff" />
@@ -24,7 +24,7 @@ const ICONS = {
  */
 export function PanelHeader({ icon, title, children }: { icon: keyof typeof ICONS; title: string; children?: ReactNode }) {
   return (
-    <div className="flex h-11 flex-none items-center gap-2 border-b border-[#D6D3D1] bg-[#E7E5E4] px-4">
+    <div className="flex h-11 flex-none items-center gap-2 border-b border-panel-border bg-panel px-4">
       <svg
         width="15"
         height="15"
@@ -35,7 +35,7 @@ export function PanelHeader({ icon, title, children }: { icon: keyof typeof ICON
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
-        className="flex-none text-[#57534E]"
+        className="flex-none text-strong"
       >
         {ICONS[icon]}
       </svg>

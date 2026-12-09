@@ -303,10 +303,10 @@ export function App() {
     // column scrolls on its own. Below the minimum width the whole app scrolls sideways.
     <div className="fixed inset-0 overflow-x-auto overflow-y-hidden">
       <div className="flex h-full min-w-[1100px] flex-col">
-        <header className="flex h-[52px] flex-none items-center gap-3.5 border-b border-border bg-card px-5">
+        <header className="flex h-[52px] flex-none items-center gap-3.5 border-b border-bar-border bg-bar px-5 text-bar-foreground">
           <Logo size={26} />
           <div className="text-[15px] font-semibold tracking-[-0.015em]">Chart Studio</div>
-          <div className="h-[18px] w-px bg-border" />
+          <div className="h-[18px] w-px bg-bar-border" />
           <label htmlFor="dataset" className="sr-only">
             Dataset
           </label>
@@ -314,7 +314,7 @@ export function App() {
             id="dataset"
             value={datasetId}
             onChange={e => dispatch({ type: 'selectDataset', datasetId: e.target.value as DatasetId })}
-            className="cursor-pointer rounded-md border border-border bg-card px-2 py-1 font-mono text-[13px]"
+            className="cursor-pointer rounded-md border border-bar-border bg-[#1e293b] px-2 py-1 font-mono text-[13px] text-bar-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {DATASETS.map(d => (
               <option key={d.id} value={d.id}>
@@ -322,7 +322,7 @@ export function App() {
               </option>
             ))}
           </select>
-          <div className="font-mono text-[13px] text-muted-foreground" data-testid="row-count">
+          <div className="font-mono text-[12px] text-bar-muted" data-testid="row-count">
             {ready ? `${dataset.rows.length} rows · ${dataset.schema.length} columns` : 'loading…'}
           </div>
         </header>

@@ -48,20 +48,20 @@ export type Spec = {
 const VEGA_LITE_SCHEMA = 'https://vega.github.io/schema/vega-lite/v5.json';
 
 const THEME = {
-  font: 'Inter, system-ui, sans-serif',
+  font: 'Geist, Inter, system-ui, sans-serif',
   background: 'transparent',
   view: { stroke: null },
   axis: {
-    labelColor: '#A8A29E',
-    titleColor: '#78716C',
+    labelColor: '#64748B',
+    titleColor: '#475569',
     titleFontWeight: 500,
     labelFontSize: 11,
     titleFontSize: 11,
-    gridColor: '#F5F5F4',
-    domainColor: '#D6D3D1',
-    tickColor: '#D6D3D1',
+    gridColor: '#EEF2F7',
+    domainColor: '#CBD5E1',
+    tickColor: '#CBD5E1',
   },
-  legend: { labelColor: '#57534E', titleColor: '#78716C', titleFontWeight: 500 },
+  legend: { labelColor: '#334155', titleColor: '#475569', titleFontWeight: 500 },
 };
 
 /** Pixel size of the area the chart is drawn in. */

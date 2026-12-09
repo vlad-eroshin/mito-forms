@@ -88,13 +88,13 @@ export function ChartView({
   const scrolls = sizing !== null && !(sizing.fillsWidth && sizing.fillsHeight);
 
   return (
-    <div className="relative flex min-h-[320px] flex-1 flex-col rounded-[10px] border border-border bg-card px-3 pt-3.5 pb-2">
+    <div className="relative flex min-h-[320px] flex-1 flex-col rounded-xl border border-border bg-card px-3 pt-3.5 pb-2 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_-8px_rgba(15,23,42,0.08)]">
       {busy && (
         // Covers the chart while the model is working on it, so a half-finished state is never shown.
         <div
           role="status"
           data-testid="chart-busy"
-          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-[10px] bg-card/80 text-[13px] text-muted-foreground"
+          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-xl bg-card/80 text-[13px] text-muted-foreground"
         >
           <span aria-hidden="true" className="size-6 animate-spin rounded-full border-2 border-border border-t-primary" />
           {busy}

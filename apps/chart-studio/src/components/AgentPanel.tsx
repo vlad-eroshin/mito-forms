@@ -204,7 +204,7 @@ export function AgentPanel({
           type="button"
           onClick={onNewChat}
           disabled={busy || turns.length === 0}
-          className="cursor-pointer rounded-md border border-[#D6D3D1] bg-card px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
+          className="cursor-pointer rounded-md border border-panel-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
         >
           New chat
         </button>

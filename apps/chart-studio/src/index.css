@@ -3,31 +3,49 @@
 @source '../../../libs/shadcn/src';
 
 :root {
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  --radius: 0.45rem;
-  --background: #fafaf9;
-  --foreground: #1c1917;
+  --font-sans: 'Geist', 'Inter', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --radius: 0.55rem;
+  /* Cool slate neutrals with an indigo accent. */
+  --background: #f3f5f9;
+  --foreground: #0f172a;
   --card: #ffffff;
-  --card-foreground: #1c1917;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #1c1917;
-  --primary: #2563eb;
+  --popover-foreground: #0f172a;
+  --primary: #4f46e5;
   --primary-foreground: #ffffff;
-  --muted: #f5f5f4;
-  --muted-foreground: #78716c;
-  --accent: #f5f5f4;
-  --accent-foreground: #1c1917;
-  --border: #e7e5e4;
-  --input: #e7e5e4;
-  --ring: #2563eb;
-  --faint: #a8a29e;
+  --muted: #f1f4f9;
+  --muted-foreground: #64748b;
+  --accent: #eef2ff;
+  --accent-foreground: #312e81;
+  --border: #e2e8f0;
+  --input: #dbe2ec;
+  --ring: #6366f1;
+  --faint: #94a3b8;
   --edited: #f59e0b;
+  /* Secondary text that still has to be read easily. */
+  --strong: #334155;
+  /* Side panel header bars. */
+  --panel: #e8ecf4;
+  --panel-border: #d3dae6;
+  /* The dark toolbar across the top. */
+  --bar: #0f172a;
+  --bar-foreground: #f8fafc;
+  --bar-muted: #94a3b8;
+  --bar-border: #1e293b;
 }
 
 @theme inline {
   --color-faint: var(--faint);
   --color-edited: var(--edited);
+  --color-strong: var(--strong);
+  --color-panel: var(--panel);
+  --color-panel-border: var(--panel-border);
+  --color-bar: var(--bar);
+  --color-bar-foreground: var(--bar-foreground);
+  --color-bar-muted: var(--bar-muted);
+  --color-bar-border: var(--bar-border);
 }
 
 html,
@@ -42,4 +60,6 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'ss01', 'cv11';
+  letter-spacing: -0.003em;
 }
