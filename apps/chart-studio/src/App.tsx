@@ -80,6 +80,9 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   // The spec is hidden until asked for, so the chart gets the full height of the column.
   const [showSpec, setShowSpec] = useState(false);
+  // A chart with more categories than fit scrolls; this squeezes it into the frame instead.
+  const [fitChart, setFitChart] = useState(false);
+  const [chartScrolls, setChartScrolls] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -311,12 +314,23 @@ export function App() {
             <div className="flex flex-none items-baseline gap-2.5">
               <h1 className="m-0 text-base font-semibold tracking-[-0.01em]">{spec.title || 'Untitled chart'}</h1>
               <div className="font-mono text-xs text-faint">{info.file}</div>
+              {chartScrolls && (
+                <button
+                  type="button"
+                  aria-pressed={fitChart}
+                  onClick={() => setFitChart(on => !on)}
+                  title="This chart is larger than the space it has. Choose between scrolling it and squeezing it in."
+                  className="ml-auto cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+                >
+                  {fitChart ? 'Scroll at full size' : 'Fit to space'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleFix}
                 disabled={!ready || pending !== null}
                 title="Ask the agent to find and correct what is wrong with this chart"
-                className="ml-auto cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                className={`${chartScrolls ? '' : 'ml-auto '}cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40`}
               >
                 Fix this chart
               </button>
@@ -335,7 +349,7 @@ export function App() {
                 {loadError}
               </div>
             )}
-            {ready && <ChartView spec={heldSpec ?? spec} rows={dataset.rows} schema={dataset.schema} busy={pending?.auto ? pending.text : null} />}
+            {ready && <ChartView spec={heldSpec ?? spec} rows={dataset.rows} schema={dataset.schema} fit={fitChart} onScrollsChange={setChartScrolls} busy={pending?.auto ? pending.text : null} />}
             {showSpec && (
               <div id="spec-panel" className="flex-none">
                 <SpecPanel spec={spec} />

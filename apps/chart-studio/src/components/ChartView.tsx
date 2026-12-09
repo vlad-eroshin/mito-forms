@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import embed, { type Result } from 'vega-embed';
 import type { ColumnSchema, Row } from '../data/schema';
 import { chartSizing, toRenderSpec, type Box, type Spec } from '../spec/spec';
+import { syncStickyAxes } from './stickyAxis';
 
 /** The chart is nothing more than vegaEmbed(spec). Render errors are shown, never thrown. */
 export function ChartView({
@@ -9,14 +10,23 @@ export function ChartView({
   rows,
   schema,
   busy,
+  fit = false,
+  onScrollsChange,
 }: {
   spec: Spec;
   rows: Row[];
   schema: ColumnSchema[];
   busy?: string | null;
+  /** Squeeze the chart into the frame even when it has more categories than fit. */
+  fit?: boolean;
+  /** Told whether the chart, left to itself, is larger than its frame. */
+  onScrollsChange?: (scrolls: boolean) => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
+  const pinTop = useRef<HTMLDivElement>(null);
+  const pinBottom = useRef<HTMLDivElement>(null);
+  const pinLeft = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [box, setBox] = useState<Box | null>(null);
 
@@ -33,7 +43,11 @@ export function ChartView({
     return () => observer.disconnect();
   }, []);
 
-  const sizing = useMemo(() => (box ? chartSizing(spec, schema, box) : null), [spec, schema, box]);
+  const sizing = useMemo(() => (box ? chartSizing(spec, schema, box, fit) : null), [spec, schema, box, fit]);
+  // Whether the chart would outgrow the frame if it were not being fitted.
+  const natural = useMemo(() => (box ? chartSizing(spec, schema, box) : null), [spec, schema, box]);
+  const wouldScroll = natural !== null && !(natural.fillsWidth && natural.fillsHeight);
+  useEffect(() => onScrollsChange?.(wouldScroll), [onScrollsChange, wouldScroll]);
   // A chart that fills its box resizes itself; only a change in the sizing decision redraws it.
   const sizingKey = sizing && JSON.stringify(sizing);
 
@@ -47,6 +61,15 @@ export function ChartView({
         else {
           result = r;
           setError(null);
+          const pin = () =>
+            syncStickyAxes(
+              host.current!,
+              { top: pinTop.current, bottom: pinBottom.current, left: pinLeft.current },
+              { vertical: !sizing.fillsHeight, horizontal: !sizing.fillsWidth }
+            );
+          pin();
+          // A chart that fills the frame's width redraws itself when the frame changes; follow it.
+          r.view.addResizeListener(pin);
         }
       })
       .catch((e: unknown) => {
@@ -87,6 +110,9 @@ export function ChartView({
           tabIndex={scrolls ? 0 : undefined}
           className={`absolute inset-0 ${scrolls ? 'overflow-auto' : 'overflow-hidden'}`}
         >
+          {/* Zero-size anchors that stay at the edges of the scroll area and carry the pinned axes. */}
+          <div ref={pinTop} data-testid="pin-top" className="sticky top-0 left-0 z-[2] h-0" />
+          <div ref={pinLeft} data-testid="pin-left" className="sticky top-0 left-0 z-[1] h-0 w-0" />
           <div
             ref={host}
             data-testid="chart"
@@ -95,6 +121,7 @@ export function ChartView({
               sizing?.fillsHeight === false ? '' : 'h-full',
             ].join(' ')}
           />
+          <div ref={pinBottom} data-testid="pin-bottom" className="sticky bottom-0 left-0 z-[2] h-0" />
         </div>
       </div>
     </div>

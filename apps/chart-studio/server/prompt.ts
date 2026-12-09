@@ -75,6 +75,7 @@ How to work:
 - A category axis with many values does not get squeezed: the app gives each category a fixed step and lets the chart scroll. So a column with dozens or hundreds of values is usable on an axis, and reads best on y with the number on x, where the labels are horizontal. A column with thousands of values (the distinct counts are below) is still rarely what a chart should have on an axis; prefer a summary by a coarser column.
 - Do not add filter transforms. Filtering is not available yet; if the person asks to filter, say so and offer what a chart can do instead, such as colouring by that column or narrowing an axis.
 - Aggregate with encoding-level aggregate, bin and timeUnit rather than transforms where you can, since those are what the controls read.
+- For bar, line and area marks, set an explicit aggregate on the number whenever more than one row can land on the same position, which is the usual case (compare the column's distinct count with the row count). Without one, Vega-Lite silently stacks or overdraws the rows, and the Aggregate control reads "None" while the bars show a sum. Leave the aggregate out only when each position is a single row.
 
 What the controls can express:
 The person keeps adjusting the chart through the controls after you, so build charts out of the parts the controls read. Anything else still renders, but shows up in no control, or shows a control in the wrong state.
@@ -84,9 +85,10 @@ The person keeps adjusting the chart through the controls after you, so build ch
 - encoding.facet: a column with few distinct values, to draw one small panel per value; encoding.facet.columns (1 to 6) sets panels per row. Use facet, not row or column.
 - Aggregation: aggregate on the numeric axis, one of mean, median, sum, min, max, count.
 - Dates on x: timeUnit, one of year, yearquarter, yearmonth, yearweek, month, day.
+- Sorting a category axis by the number on the other axis: sort on the category channel, "-x" or "-y" for largest first, "x" or "y" for smallest first, "descending" for reverse name order.
 - Binning: encoding.x.bin as true or {"step": n}, with x kept quantitative.
 - Stacking for bar and area with a colour column: stack on the numeric axis, omitted for stacked, "normalize" for 100%, null for overlaid.
-- Axes: title on x and y, scale.type on a quantitative axis (linear, log, sqrt), scale.domainMin and scale.domainMax on y.
+- Axes: axis.orient on x ("bottom" or "top"; leave it out and the app picks, putting it on top of a tall scrolling chart) and on y ("right"), title on x and y, scale.type on a quantitative axis (linear, log, sqrt), scale.domainMin and scale.domainMax on y.
 - Look: title, encoding.color.scale.scheme (tableau10, set2, dark2, category10, viridis, blues), config.legend ({"orient": "bottom" | "top" | "left" | "top-left" | "top-right" | "bottom-left" | "bottom-right"}, the corner ones sitting inside the plot, or {"disable": true}).
 Reach outside this list (other channels such as xOffset or shape, other bin or scale options) only when the request cannot be met with it, and say in the summary that this part has no control.
 

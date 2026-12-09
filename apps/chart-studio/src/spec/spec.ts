@@ -8,6 +8,8 @@ export type ChannelDef = {
   timeUnit?: string;
   title?: string;
   stack?: string | boolean | null;
+  sort?: string | null;
+  axis?: { orient?: string; [key: string]: unknown } | null;
   scale?: { type?: string; scheme?: string; zero?: boolean; domainMin?: number; domainMax?: number };
   [key: string]: unknown;
 };
@@ -91,8 +93,20 @@ function bandCount(channel: ChannelDef | undefined, schema: ColumnSchema[]): num
  * categories than fit (each gets a fixed step and the chart scrolls), and small multiples (each
  * panel gets a fixed size, which Vega-Lite requires, and the grid scrolls if it is tall).
  */
-export function chartSizing(spec: Spec, schema: ColumnSchema[], box: Box): Sizing {
+export function chartSizing(spec: Spec, schema: ColumnSchema[], box: Box, fit = false): Sizing {
   const facet = spec.encoding.facet;
+  if (facet?.field && fit) {
+    // Squeeze every panel into the frame, however small that makes them.
+    const columns = Math.max(1, Number(facet.columns) || DEFAULT_FACET_COLUMNS);
+    const panels = schema.find(column => column.name === facet.field)?.cardinality ?? columns;
+    const rows = Math.max(1, Math.ceil(panels / columns));
+    return {
+      width: Math.max(40, Math.floor((box.width - 120) / columns) - 44),
+      height: Math.max(30, Math.floor((box.height - 40) / rows) - 64),
+      fillsWidth: true,
+      fillsHeight: true,
+    };
+  }
   if (facet?.field) {
     const columns = Math.max(1, Number(facet.columns) || DEFAULT_FACET_COLUMNS);
     // Room for each panel's own axis, plus the shared legend on the right.
@@ -104,8 +118,8 @@ export function chartSizing(spec: Spec, schema: ColumnSchema[], box: Box): Sizin
     return { width, height, fillsWidth: false, fillsHeight: false };
   }
 
-  const fillsWidth = bandCount(spec.encoding.x, schema) * X_STEP <= box.width - 80;
-  const fillsHeight = bandCount(spec.encoding.y, schema) * Y_STEP <= box.height - 60;
+  const fillsWidth = fit || bandCount(spec.encoding.x, schema) * X_STEP <= box.width - 80;
+  const fillsHeight = fit || bandCount(spec.encoding.y, schema) * Y_STEP <= box.height - 60;
   return {
     width: fillsWidth ? 'container' : { step: X_STEP },
     height: fillsHeight ? 'container' : { step: Y_STEP },
@@ -123,12 +137,20 @@ export function chartSizing(spec: Spec, schema: ColumnSchema[], box: Box): Sizin
 }
 
 /** The spec handed to Vega: the user's spec plus rows, sizing and the app theme. */
-export function toRenderSpec(spec: Spec, rows: Row[], sizing: Pick<Sizing, 'width' | 'height' | 'autosize'>): Record<string, unknown> {
+export function toRenderSpec(
+  spec: Spec,
+  rows: Row[],
+  sizing: Pick<Sizing, 'width' | 'height' | 'autosize'> & { fillsHeight?: boolean }
+): Record<string, unknown> {
   const { title: _title, config, mark, ...rest } = spec;
   const encoding = { ...spec.encoding };
   if (encoding.facet?.field && !encoding.facet.columns) {
     // Without a column count Vega-Lite lays every panel out in one long row.
     encoding.facet = { ...encoding.facet, columns: DEFAULT_FACET_COLUMNS };
+  }
+  if (sizing.fillsHeight === false && encoding.x && !encoding.x.axis?.orient && encoding.x.axis !== null) {
+    // On a chart taller than its frame the bottom is far away; start with the value axis in view.
+    encoding.x = { ...encoding.x, axis: { ...encoding.x.axis, orient: 'top' } };
   }
   return {
     $schema: VEGA_LITE_SCHEMA,

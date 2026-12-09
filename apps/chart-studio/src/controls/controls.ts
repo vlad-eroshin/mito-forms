@@ -109,6 +109,12 @@ export const CONDITIONS = {
   canAggregate:
     `(${isDiscrete(X)} && ${isQuantitative(Y)}) || (${isDiscrete(Y)} && ${isQuantitative(X)})` +
     ` || (${X}.bin && ${isQuantitative(Y)}) || ${X}.aggregate || ${Y}.aggregate`,
+  /** A category on one axis and a number on the other: the categories can be ordered by the number. */
+  canSort:
+    `(${oneOf(`${X}.type`, ['nominal', 'ordinal'])} && ${isQuantitative(Y)})` +
+    ` || (${oneOf(`${Y}.type`, ['nominal', 'ordinal'])} && ${isQuantitative(X)})`,
+  hasX: `${X}.field || ${X}.aggregate`,
+  hasY: `${Y}.field || ${Y}.aggregate`,
   xTemporal: `${X}.type == 'temporal'`,
   xQuantitative: isQuantitative(X),
   xBinned: `${isQuantitative(X)} && ${X}.bin`,
@@ -141,6 +147,9 @@ function measureAxis(spec: Spec): 'x' | 'y' {
   if (x?.type === 'quantitative') return 'x';
   return 'y';
 }
+
+/** The axis holding the categories when the other holds the number; the target of sort. */
+const categoryAxis = (spec: Spec): 'x' | 'y' => (measureAxis(spec) === 'y' ? 'x' : 'y');
 
 function channelFieldValue(channel: ChannelDef | undefined): string {
   if (!channel) return NONE;
@@ -377,6 +386,43 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       ],
     }),
     custom({
+      name: 'sort',
+      fieldset: 'shape',
+      path: spec => `encoding.${categoryAxis(spec)}.sort`,
+      render: CONDITIONS.canSort,
+      field: {
+        type: 'select',
+        label: 'Sort',
+        options: options([
+          [NONE, 'Default order'],
+          ['value-desc', 'Largest first'],
+          ['value-asc', 'Smallest first'],
+          ['name-desc', 'Name, Z to A'],
+        ]),
+      },
+      // Vega-Lite orders a category axis by the other axis with "x" / "-x" (or "y" / "-y").
+      read: spec => {
+        const sort = spec.encoding[categoryAxis(spec)]?.sort;
+        const measure = measureAxis(spec);
+        if (sort === `-${measure}`) return 'value-desc';
+        if (sort === measure) return 'value-asc';
+        if (sort === 'descending') return 'name-desc';
+        return NONE;
+      },
+      write: (spec, value) => {
+        const measure = measureAxis(spec);
+        const sort =
+          value === 'value-desc'
+            ? `-${measure}`
+            : value === 'value-asc'
+              ? measure
+              : value === 'name-desc'
+                ? 'descending'
+                : undefined;
+        return setPath(spec, `encoding.${categoryAxis(spec)}.sort`, sort);
+      },
+    }),
+    custom({
       name: 'binX',
       fieldset: 'shape',
       path: () => 'encoding.x.bin',
@@ -496,6 +542,20 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       fallback: 'linear',
       choices: SCALE_TYPES,
     }),
+    pathSelect({
+      name: 'xAxisPosition',
+      fieldset: 'axes',
+      label: 'X axis position',
+      path: 'encoding.x.axis.orient',
+      render: CONDITIONS.hasX,
+      fallback: NONE,
+      // Automatic is the bottom, except on a tall scrolling chart, where the top is in view first.
+      choices: [
+        [NONE, 'Automatic'],
+        ['bottom', 'Bottom'],
+        ['top', 'Top'],
+      ],
+    }),
     pathText({ name: 'yTitle', fieldset: 'axes', label: 'Y axis label', path: 'encoding.y.title', placeholder: 'from field' }),
     pathSelect({
       name: 'yScale',
@@ -506,6 +566,18 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       render: CONDITIONS.yQuantitative,
       fallback: 'linear',
       choices: SCALE_TYPES,
+    }),
+    pathSelect({
+      name: 'yAxisPosition',
+      fieldset: 'axes',
+      label: 'Y axis position',
+      path: 'encoding.y.axis.orient',
+      render: CONDITIONS.hasY,
+      fallback: 'left',
+      choices: [
+        ['left', 'Left'],
+        ['right', 'Right'],
+      ],
     }),
     pathNumber({
       name: 'yMin',
