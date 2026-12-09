@@ -47,6 +47,13 @@ export type FormEditorProps<T = object> = {
    */
   initialData: T;
   /**
+   * Controlled data. When provided, the editor follows this value: whenever it differs from what the
+   * editor last reported through `onChange`, the editor state is rebuilt from it. Use it when something
+   * other than the editor (another view, an agent) can change the edited object, so the fields never
+   * drift from the source of truth. `initialData` is still required and seeds the first render.
+   */
+  data?: T;
+  /**
    * Change hande. Triggered when the user changes some field in the editor.
    *
    * @param result updated data after change
@@ -83,6 +90,7 @@ export type FormEditorProps<T = object> = {
 export function FormEditor<T>({
   editorMetadata,
   initialData,
+  data,
   onChange,
   dataSourceStates,
   throttleChange,
@@ -111,6 +119,9 @@ export function FormEditor<T>({
   // Change time out is used for throtling changes - to minimize frequency of how often onChange handler is invoked
   //const [changeTimeout, setChangeTimeout] = useState<NodeJS.Timeout | undefined>(undefined);
   const changeTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+  const isControlled = data !== undefined;
+  // In controlled mode: the last value the editor and its owner agreed on.
+  const syncedDataRef = useRef<T>(isControlled ? data : initialData);
 
   useImperativeHandle(editorRef, () => {
     return {
@@ -186,6 +197,15 @@ export function FormEditor<T>({
     // Captures editor state change and calls onChange handler.
     const isFormValid = !!editorState.isValid;
     const editorResult = editorState.editorResult;
+    if (isControlled) {
+      // Only report values the user produced in the editor, never ones pushed in through `data`.
+      if (editorResult === syncedDataRef.current) {
+        return;
+      }
+      syncedDataRef.current = editorResult;
+      onChange(editorResult, isFormValid, editorState.validatorMessage);
+      return;
+    }
     if (!isValid) {
       onChange(editorResult, isValid, editorState.validatorMessage);
       return;
@@ -207,6 +227,26 @@ export function FormEditor<T>({
      */
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorState, initialData, onChange, scheduleOnChange]);
+
+  // Must stay after the effect above: it relies on that effect having compared against the old value.
+  useEffect(() => {
+    if (!isControlled || data === syncedDataRef.current) {
+      return;
+    }
+    syncedDataRef.current = data;
+    dispatchStateAction({
+      type: 'replace',
+      payload: {
+        data: {
+          formStates: buildFormStatesFromData<T>(editorMetadata, data),
+          editorResult: data,
+          isValid: true,
+        },
+      } as EditorStateReplacePayload<T>,
+    });
+    // Metadata changes alone must not reset the editor; only a new `data` value does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
 
   return (
     <div className="config-editor">

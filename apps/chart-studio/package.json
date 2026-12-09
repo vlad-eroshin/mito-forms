@@ -1,0 +1,32 @@
+{
+  "name": "@mito-forms/chart-studio",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Demo: a model emits a Vega-Lite spec, mito-forms gives you real controls over it.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mito-forms/core": "workspace:*",
+    "@mito-forms/shadcn": "workspace:*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "vega": "^5.33.0",
+    "vega-datasets": "^2.11.0",
+    "vega-embed": "^6.29.0",
+    "vega-lite": "^5.23.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "~4.1.11",
+    "@types/react": "^19.0.11",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.4.1",
+    "tailwindcss": "~4.1.11",
+    "typescript": "^5.8.2",
+    "vite": "^6.3.5"
+  }
+}
