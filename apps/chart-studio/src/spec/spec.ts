@@ -36,41 +36,6 @@ export type Spec = {
   [key: string]: unknown;
 };
 
-/** Read a dotted path. Returns undefined when any step is missing. */
-export function getPath(source: unknown, path: string): unknown {
-  let current = source;
-  for (const key of path.split('.')) {
-    if (current === null || typeof current !== 'object') return undefined;
-    current = (current as Record<string, unknown>)[key];
-  }
-  return current;
-}
-
-/**
- * Immutably write a dotted path. Writing `undefined` removes the key, and any parent object
- * left empty by the removal is removed too, so the spec never accumulates `{}` leftovers.
- */
-export function setPath<T extends object>(source: T, path: string, value: unknown): T {
-  return write(source, path.split('.'), value) as T;
-}
-
-function write(node: unknown, keys: string[], value: unknown): unknown {
-  const [key, ...rest] = keys;
-  const base: Record<string, unknown> =
-    node !== null && typeof node === 'object' && !Array.isArray(node)
-      ? { ...(node as Record<string, unknown>) }
-      : {};
-  const next = rest.length === 0 ? value : write(base[key], rest, value);
-  const isEmptyObject =
-    next !== null && typeof next === 'object' && !Array.isArray(next) && Object.keys(next).length === 0;
-  if (next === undefined || (rest.length > 0 && isEmptyObject)) {
-    delete base[key];
-  } else {
-    base[key] = next;
-  }
-  return base;
-}
-
 const VEGA_LITE_SCHEMA = 'https://vega.github.io/schema/vega-lite/v5.json';
 
 const THEME = {

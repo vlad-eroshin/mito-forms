@@ -10,6 +10,7 @@ import type {
   ReducersMap,
 } from './types';
 import { buildFormStatesFromData } from './utils/fieldUtils';
+import { applyDataPathFields, getDataPathFields } from './utils/dataPath';
 
 export type EditorReducerAction<T> = {
   type: 'replace' | 'formChange';
@@ -32,7 +33,12 @@ export function editorStateReducer<T>(
       const formChangePayload = action.payload as FormChangePayload<T>;
       const editorMetadata = formChangePayload.editorMetadata;
       const reducersMap = formChangePayload.editorReducersMap;
-      if (!reducersMap) {
+      const changedFieldSet = editorMetadata.forms
+        .find(form => form.id === formChangePayload.formId)
+        ?.fieldSets.find(fs => fs.name === formChangePayload.fieldSetName);
+      // Fields with a dataPath read from the edited object, so the form state is rebuilt from it.
+      const derivedFromData = getDataPathFields(changedFieldSet).length > 0;
+      if (!reducersMap && !derivedFromData) {
         newEditorState.formStates[formChangePayload.formId] = {
           ...(action.payload.data as FormDataState),
         };
@@ -100,6 +106,18 @@ const updateEditorData = <T = object>(
   }
   const fieldsetMetadata = formMetadata.fieldSets.find(fs => fs.name === fieldSetName);
   const fieldSetReducer = formReducers?.[fieldSetName];
+  // Fields that declare a dataPath are written first; a reducer, if any, then handles the rest.
+  const hasDataPathFields = getDataPathFields(fieldsetMetadata).length > 0;
+  if (hasDataPathFields) {
+    editorData = applyDataPathFields(
+      fieldsetMetadata,
+      editorData,
+      (formChangePayload.data[fieldSetName] as ParamsMap).data as ParamsMap
+    );
+    if (!fieldSetReducer) {
+      return editorData;
+    }
+  }
   if (fieldsetMetadata && fieldSetReducer) {
     const formData = (formChangePayload.data[fieldSetName] as ParamsMap).data;
     try {

@@ -1,18 +1,32 @@
-import { AccessorType, type DataSourceBinding, type InputField, type InputOption, type ParamValue } from '@mito-forms/core';
+import {
+  AccessorType,
+  readFieldValue,
+  setDataPath as setPath,
+  getDataPath as getPath,
+  writeFieldValue,
+  type DataSourceBinding,
+  type InputField,
+  type InputOption,
+  type ParamValue,
+} from '@mito-forms/core';
 import type { ColumnSchema } from '../data/schema';
-import { getPath, setPath, type ChannelDef, type Spec } from '../spec/spec';
+import type { ChannelDef, Spec } from '../spec/spec';
 
 /**
  * One chart control: a mito-forms field bound to a place in the Vega-Lite spec.
  *
- * A control holds no value of its own. `read` derives what the field shows from the spec on every
- * render and `write` returns the spec with the user's change applied. `render` is a JMESPath
- * condition evaluated against the spec (exposed to expressions as `_CONTEXT`); when it is false the
- * field is not drawn.
+ * A control holds no value of its own. Most are purely declared: the field names its `dataPath`
+ * in the spec and mito-forms reads and writes it there. The few with real logic (binding a channel
+ * to a column, targeting whichever axis is numeric) supply `read` and `write` instead.
+ *
+ * `render` is a JMESPath condition evaluated against the spec (exposed to expressions as
+ * `_CONTEXT`); when it is false the field is not drawn.
  */
 export type Control = {
   name: string;
   fieldset: string;
+  /** True when the field's `dataPath` does all the reading and writing. */
+  declared: boolean;
   /** Spec path this control edits, recorded in `editedPaths` when the user changes it. */
   path: (spec: Spec) => string;
   field: Omit<InputField, 'name' | 'value' | 'render'>;
@@ -20,6 +34,27 @@ export type Control = {
   read: (spec: Spec) => ParamValue;
   write: (spec: Spec, value: ParamValue) => Spec;
 };
+
+type CustomControl = Omit<Control, 'declared'>;
+
+/** A control whose field declares its own place in the spec. Nothing here is code. */
+function declared(def: {
+  name: string;
+  fieldset: string;
+  render?: string;
+  field: Control['field'] & { dataPath: string };
+}): Control {
+  const field: InputField = { ...def.field, name: def.name };
+  return {
+    ...def,
+    declared: true,
+    path: () => def.field.dataPath,
+    read: spec => readFieldValue(field, spec) ?? null,
+    write: (spec, value) => writeFieldValue(field, spec, value),
+  };
+}
+
+const custom = (control: CustomControl): Control => ({ ...control, declared: false });
 
 /** `collapsed` sections start folded: the options people reach for less often. */
 export type ControlFieldset = { name: string; title: string; collapsed?: boolean };
@@ -113,57 +148,42 @@ function bindChannel(spec: Spec, channel: string, value: string, schema: ColumnS
   return setPath(spec, `encoding.${channel}`, { field: column.name, type: column.type });
 }
 
-/** A select bound directly to one spec path. `fallback` is shown when the path is unset. */
-function pathSelect(
-  def: Pick<Control, 'name' | 'fieldset' | 'render'> & {
-    label: string;
-    path: string;
-    choices: [string, string][];
-    fallback: string;
-    type?: 'select' | 'buttonSelector';
-  }
-): Control {
-  return {
-    name: def.name,
-    fieldset: def.fieldset,
-    path: () => def.path,
-    render: def.render,
-    field: { type: def.type ?? 'select', label: def.label, options: options(def.choices) },
-    read: spec => (getPath(spec, def.path) as string | undefined) ?? def.fallback,
-    write: (spec, value) => setPath(spec, def.path, value === def.fallback ? undefined : value),
-  };
-}
+type PathDef = { name: string; fieldset: string; render?: string; label: string; path: string };
 
-/** A free-form number bound directly to one spec path. Emptying the field removes the key. */
-function pathNumber(
-  def: Pick<Control, 'name' | 'fieldset' | 'render'> & { label: string; path: string; placeholder?: string }
-): Control {
-  return {
+/** A choice stored at one spec path. Choosing `fallback`, Vega-Lite's own default, removes the key. */
+const pathSelect = (
+  def: PathDef & { choices: [string, string][]; fallback: string; type?: 'select' | 'buttonSelector' }
+): Control =>
+  declared({
     name: def.name,
     fieldset: def.fieldset,
-    path: () => def.path,
     render: def.render,
-    field: { type: 'number', label: def.label, placeHolderText: def.placeholder },
-    read: spec => (getPath(spec, def.path) as number | undefined) ?? null,
-    write: (spec, value) => setPath(spec, def.path, typeof value === 'number' ? value : undefined),
-  };
-}
+    field: {
+      type: def.type ?? 'select',
+      label: def.label,
+      options: options(def.choices),
+      dataPath: def.path,
+      default: def.fallback,
+      omitDefault: true,
+    },
+  });
 
-/** A slider bound directly to one spec path. At `fallback`, Vega-Lite's own default, the key is removed. */
-function pathSlider(
-  def: Pick<Control, 'name' | 'fieldset' | 'render'> & {
-    label: string;
-    path: string;
-    min: number;
-    max: number;
-    step: number;
-    fallback: number;
-  }
-): Control {
-  return {
+/** A free-form number stored at one spec path. Emptying the field removes the key. */
+const pathNumber = (def: PathDef & { placeholder?: string }): Control =>
+  declared({
     name: def.name,
     fieldset: def.fieldset,
-    path: () => def.path,
+    render: def.render,
+    field: { type: 'number', label: def.label, placeHolderText: def.placeholder, dataPath: def.path },
+  });
+
+/** A slider stored at one spec path. At `fallback`, Vega-Lite's own default, the key is removed. */
+const pathSlider = (
+  def: PathDef & { min: number; max: number; step: number; fallback: number }
+): Control =>
+  declared({
+    name: def.name,
+    fieldset: def.fieldset,
     render: def.render,
     field: {
       type: 'slider',
@@ -171,40 +191,33 @@ function pathSlider(
       minValue: def.min,
       maxValue: def.max,
       step: def.step,
+      dataPath: def.path,
       default: def.fallback,
+      omitDefault: true,
     },
-    read: spec => (getPath(spec, def.path) as number | undefined) ?? def.fallback,
-    write: (spec, value) => setPath(spec, def.path, value === def.fallback ? undefined : value),
-  };
-}
+  });
 
-function pathText(
-  def: Pick<Control, 'name' | 'fieldset' | 'render'> & { label: string; path: string; placeholder?: string }
-): Control {
-  return {
+const pathText = (def: PathDef & { placeholder?: string }): Control =>
+  declared({
     name: def.name,
     fieldset: def.fieldset,
-    path: () => def.path,
     render: def.render,
-    field: { type: 'text', label: def.label, placeHolderText: def.placeholder },
-    read: spec => (getPath(spec, def.path) as string | undefined) ?? '',
-    write: (spec, value) => setPath(spec, def.path, value === '' ? undefined : value),
-  };
-}
+    field: { type: 'text', label: def.label, placeHolderText: def.placeholder, dataPath: def.path },
+  });
 
-function pathSwitch(
-  def: Pick<Control, 'name' | 'fieldset' | 'render'> & { label: string; path: string; fallback: boolean }
-): Control {
-  return {
+const pathSwitch = (def: PathDef & { fallback: boolean }): Control =>
+  declared({
     name: def.name,
     fieldset: def.fieldset,
-    path: () => def.path,
     render: def.render,
-    field: { type: 'switch', label: def.label },
-    read: spec => (getPath(spec, def.path) as boolean | undefined) ?? def.fallback,
-    write: (spec, value) => setPath(spec, def.path, value === def.fallback ? undefined : !!value),
-  };
-}
+    field: {
+      type: 'switch',
+      label: def.label,
+      dataPath: def.path,
+      default: def.fallback,
+      omitDefault: true,
+    },
+  });
 
 const SCALE_TYPES: [string, string][] = [
   ['linear', 'Linear'],
@@ -224,13 +237,13 @@ const SCALE_TYPES: [string, string][] = [
 export function buildControls(schema: ColumnSchema[]): Control[] {
   return [
     // Chart: always present.
-    {
+    declared({
       name: 'markType',
       fieldset: 'chart',
-      path: () => 'mark.type',
       field: {
         type: 'buttonSelector',
         label: 'Mark',
+        dataPath: 'mark.type',
         options: options([
           ['point', 'Point'],
           ['bar', 'Bar'],
@@ -238,18 +251,16 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
           ['area', 'Area'],
         ]),
       },
-      read: spec => spec.mark.type,
-      write: (spec, value) => setPath(spec, 'mark.type', value),
-    },
-    {
+    }),
+    custom({
       name: 'xField',
       fieldset: 'chart',
       path: () => 'encoding.x.field',
       field: { type: 'select', label: 'X field', dataBindings: columnOptions() },
       read: spec => channelFieldValue(spec.encoding.x),
       write: (spec, value) => bindChannel(spec, 'x', String(value), schema),
-    },
-    {
+    }),
+    custom({
       name: 'yField',
       fieldset: 'chart',
       path: () => 'encoding.y.field',
@@ -260,8 +271,8 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       },
       read: spec => channelFieldValue(spec.encoding.y),
       write: (spec, value) => bindChannel(spec, 'y', String(value), schema),
-    },
-    {
+    }),
+    custom({
       name: 'colorField',
       fieldset: 'chart',
       path: () => 'encoding.color.field',
@@ -272,10 +283,10 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       },
       read: spec => channelFieldValue(spec.encoding.color),
       write: (spec, value) => bindChannel(spec, 'color', String(value), schema),
-    },
+    }),
 
     // Data shaping: depends on what the axes hold.
-    {
+    custom({
       name: 'aggregate',
       fieldset: 'shape',
       path: spec => `encoding.${measureAxis(spec)}.aggregate`,
@@ -296,7 +307,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       read: spec => spec.encoding[measureAxis(spec)]?.aggregate ?? NONE,
       write: (spec, value) =>
         setPath(spec, `encoding.${measureAxis(spec)}.aggregate`, value === NONE ? undefined : value),
-    },
+    }),
     pathSelect({
       name: 'timeUnit',
       fieldset: 'shape',
@@ -314,7 +325,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
         ['day', 'Day of week'],
       ],
     }),
-    {
+    custom({
       name: 'binX',
       fieldset: 'shape',
       path: () => 'encoding.x.bin',
@@ -326,8 +337,8 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
         const cleared = value ? setPath(spec, 'encoding.x.scale.type', undefined) : spec;
         return setPath(cleared, 'encoding.x.bin', value ? true : undefined);
       },
-    },
-    {
+    }),
+    custom({
       name: 'binStep',
       fieldset: 'shape',
       path: () => 'encoding.x.bin.step',
@@ -339,8 +350,8 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       },
       write: (spec, value) =>
         setPath(spec, 'encoding.x.bin', typeof value === 'number' && value > 0 ? { step: value } : true),
-    },
-    {
+    }),
+    custom({
       name: 'stack',
       fieldset: 'shape',
       path: spec => `encoding.${measureAxis(spec)}.stack`,
@@ -365,7 +376,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
           `encoding.${measureAxis(spec)}.stack`,
           value === 'zero' ? undefined : value === 'off' ? null : value
         ),
-    },
+    }),
 
     // Mark options: depend on the mark type.
     pathSlider({
@@ -496,7 +507,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
         ['#44403C', 'Graphite'],
       ],
     }),
-    {
+    custom({
       name: 'legend',
       fieldset: 'look',
       path: () => 'config.legend',
@@ -520,7 +531,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
         if (value === 'hidden') return setPath(spec, 'config.legend', { disable: true });
         return setPath(spec, 'config.legend', value === 'right' ? undefined : { orient: value });
       },
-    },
+    }),
   ];
 }
 
