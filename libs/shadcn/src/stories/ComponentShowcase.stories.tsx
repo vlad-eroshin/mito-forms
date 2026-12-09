@@ -4,6 +4,8 @@ import { TextField } from '../inputs/TextField';
 import { CheckBox } from '../inputs/CheckBox';
 import { Selector } from '../inputs/Selector';
 import { SwitchField } from '../inputs/SwitchField';
+import { NumberField } from '../inputs/NumberField';
+import { SliderField } from '../inputs/SliderField';
 import { ButtonSelector } from '../inputs/ButtonSelector';
 import { AddRowButton } from '../components/AddRowButton';
 import { DeleteRowButton } from '../components/DeleteRowButton';
@@ -15,6 +17,8 @@ const ComponentShowcaseComponent = () => {
   const [selectValue, setSelectValue] = useState('');
   const [switchValue, setSwitchValue] = useState(false);
   const [buttonValue, setButtonValue] = useState('');
+  const [numberValue, setNumberValue] = useState<number | null>(42);
+  const [sliderValue, setSliderValue] = useState(0.5);
 
   const selectOptions = [
     { label: 'Option 1', value: 'option1' },
@@ -91,6 +95,47 @@ const ComponentShowcaseComponent = () => {
               />
             }
           />
+
+          <FieldDecorator
+            id="number-numberField-0"
+            label="Number Field"
+            helpText="Reports a number, clamped to 0–500 when the field loses focus."
+            isValid={true}
+            controlElement={
+              <NumberField
+                config={{
+                  name: 'numberField',
+                  type: 'number',
+                  minValue: 0,
+                  maxValue: 500,
+                  placeHolderText: '0 to 500',
+                }}
+                value={numberValue}
+                onChange={(data) => setNumberValue(data.numberField as number | null)}
+              />
+            }
+          />
+
+          <FieldDecorator
+            id="slider-sliderField-0"
+            label="Slider Field"
+            helpText="From 0 to 1 in steps of 0.05."
+            isValid={true}
+            controlElement={
+              <SliderField
+                config={{
+                  name: 'sliderField',
+                  type: 'slider',
+                  label: 'Slider Field',
+                  minValue: 0,
+                  maxValue: 1,
+                  step: 0.05,
+                }}
+                value={sliderValue}
+                onChange={(data) => setSliderValue(data.sliderField as number)}
+              />
+            }
+          />
         </div>
 
         <div className="space-y-6">
@@ -133,6 +178,8 @@ const ComponentShowcaseComponent = () => {
   checkbox: checkboxValue,
   select: selectValue,
   switch: switchValue,
+  number: numberValue,
+  slider: sliderValue,
   button: buttonValue,
 }, null, 2)}
               </pre>
