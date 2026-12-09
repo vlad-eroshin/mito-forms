@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { PanelHeader } from './Brand';
 import Markdown, { type Components } from 'react-markdown';
 import { failuresAsJsonl, readFailures } from '../agent/failureLog';
 import type { Turn } from '../agent/turnLog';
@@ -198,19 +199,18 @@ export function AgentPanel({
 
   return (
     <aside className="flex w-[320px] flex-none flex-col border-l border-border bg-card">
-      <div className="flex flex-none items-center justify-between px-4 pt-[18px] pb-3">
-        <div className="text-[13px] font-semibold">Agent</div>
+      <PanelHeader icon="agent" title="Agent">
         <button
           type="button"
           onClick={onNewChat}
           disabled={busy || turns.length === 0}
-          className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
+          className="cursor-pointer rounded-md border border-[#D6D3D1] bg-card px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
         >
           New chat
         </button>
-      </div>
+      </PanelHeader>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3">
         {turns.length === 0 && !busy && (
           <p className="m-0 text-[13px] leading-normal text-faint">
             Ask for a chart or a change, such as "show average horsepower by origin as bars". The chart and its

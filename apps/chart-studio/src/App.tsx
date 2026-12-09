@@ -4,6 +4,7 @@ import type { Trigger } from './agent/protocol';
 import { runTurn } from './agent/runTurn';
 import { loadTurns, saveTurns, type Turn } from './agent/turnLog';
 import { AgentPanel, type Pending } from './components/AgentPanel';
+import { Logo, PanelHeader } from './components/Brand';
 import { ChartView } from './components/ChartView';
 import { SpecPanel } from './components/SpecPanel';
 import {
@@ -303,8 +304,8 @@ export function App() {
     <div className="fixed inset-0 overflow-x-auto overflow-y-hidden">
       <div className="flex h-full min-w-[1100px] flex-col">
         <header className="flex h-[52px] flex-none items-center gap-3.5 border-b border-border bg-card px-5">
-          <div className="size-[18px] rounded-[5px] bg-primary" aria-hidden="true" />
-          <div className="text-sm font-semibold tracking-[-0.01em]">Chart Studio</div>
+          <Logo size={26} />
+          <div className="text-[15px] font-semibold tracking-[-0.015em]">Chart Studio</div>
           <div className="h-[18px] w-px bg-border" />
           <label htmlFor="dataset" className="sr-only">
             Dataset
@@ -327,9 +328,10 @@ export function App() {
         </header>
 
         <div className="flex min-h-0 flex-1">
-          {/* `relative` keeps the selects' hidden native inputs inside this scroll area. */}
-          <aside className="relative w-[280px] flex-none overflow-y-auto border-r border-border bg-card px-4 pb-[18px]">
-            <div className="py-3 text-[14px] font-semibold tracking-[-0.01em]">Chart controls</div>
+          <aside className="flex w-[280px] flex-none flex-col border-r border-border bg-card">
+            <PanelHeader icon="controls" title="Chart controls" />
+            {/* `relative` keeps the selects' hidden native inputs inside this scroll area. */}
+            <div className="relative min-h-0 flex-1 overflow-y-auto px-4 pb-[18px]">
             {ready && (
               <ModelChangedContext.Provider value={modelChanged}>
                 <FormEditor<Spec>
@@ -344,6 +346,7 @@ export function App() {
                 />
               </ModelChangedContext.Provider>
             )}
+            </div>
           </aside>
 
           <main className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-5">
