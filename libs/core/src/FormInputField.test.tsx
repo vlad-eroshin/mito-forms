@@ -13,7 +13,7 @@ describe('FormInputField', () => {
       label: 'Field 1',
     };
 
-    render(<FormInputField config={config} value="" onChange={() => {}} />);
+    render(<FormInputField config={config} label={config.label} value="" onChange={() => {}} />);
 
     expect(screen.getByLabelText('Field 1')).toBeInTheDocument();
   });
@@ -26,7 +26,7 @@ describe('FormInputField', () => {
       required: true,
     };
 
-    render(<FormInputField config={config} value="" onChange={() => {}} />);
+    render(<FormInputField config={config} label={config.label} value="" onChange={() => {}} />);
 
     expect(screen.getByLabelText('Field 1*')).toBeInTheDocument();
   });
@@ -42,7 +42,7 @@ describe('FormInputField', () => {
       ],
     };
 
-    render(<FormInputField config={config} value="" onChange={() => {}} />);
+    render(<FormInputField config={config} label={config.label} value="" onChange={() => {}} />);
 
     expect(screen.getByLabelText('Field 2')).toBeInTheDocument();
   });
@@ -54,7 +54,7 @@ describe('FormInputField', () => {
       label: 'Field 3',
     };
 
-    render(<FormInputField config={config} value={false} onChange={() => {}} />);
+    render(<FormInputField config={config} label={config.label} value={false} onChange={() => {}} />);
 
     expect(screen.getByLabelText('Field 3')).toBeInTheDocument();
   });
@@ -67,7 +67,7 @@ describe('FormInputField', () => {
       label: 'Field 1',
     };
 
-    render(<FormInputField config={config} value="" onChange={handleChange} />);
+    render(<FormInputField config={config} label={config.label} value="" onChange={handleChange} />);
 
     const input = screen.getByLabelText('Field 1');
     fireEvent.change(input, { target: { value: 'test value' } });
@@ -108,7 +108,7 @@ describe('FormInputField', () => {
   //   };
   //
   //   render(
-  //     <FormInputField config={config} value="" onChange={() => {}} renderAsFormElement={false} />
+  //     <FormInputField config={config} label={config.label} value="" onChange={() => {}} renderAsFormElement={false} />
   //   );
   //
   //   expect(screen.queryByLabelText('Field 1')).not.toBeInTheDocument();
@@ -122,7 +122,7 @@ describe('FormInputField', () => {
   //   };
   //
   //   render(
-  //     <FormInputField config={config} value="" onChange={() => {}} status={DataStatus.Loading} />
+  //     <FormInputField config={config} label={config.label} value="" onChange={() => {}} status={DataStatus.Loading} />
   //   );
   //
   //   expect(screen.getByText('Loading...')).toBeInTheDocument();
