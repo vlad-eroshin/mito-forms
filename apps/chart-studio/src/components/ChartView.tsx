@@ -65,7 +65,10 @@ export function ChartView({
             syncStickyAxes(
               host.current!,
               { top: pinTop.current, bottom: pinBottom.current, left: pinLeft.current },
-              { vertical: !sizing.fillsHeight, horizontal: !sizing.fillsWidth }
+              // Panels each carry their own axes; there is no single axis to pin.
+              spec.encoding.facet?.field
+                ? { vertical: false, horizontal: false }
+                : { vertical: !sizing.fillsHeight, horizontal: !sizing.fillsWidth }
             );
           pin();
           // A chart that fills the frame's width redraws itself when the frame changes; follow it.

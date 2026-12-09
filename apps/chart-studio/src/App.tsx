@@ -307,28 +307,31 @@ export function App() {
                 />
               </ModelChangedContext.Provider>
             )}
-            <label className="mt-3 flex cursor-pointer items-start gap-2 border-t border-border pt-3 text-[12px] leading-snug text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={autoArrange}
-                onChange={e => toggleAutoArrange(e.target.checked)}
-                className="mt-0.5 cursor-pointer accent-[var(--primary)]"
-              />
-              Arrange the chart for me when I change the mark
-            </label>
           </aside>
 
           <main className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-5">
             <div className="flex flex-none items-baseline gap-2.5">
               <h1 className="m-0 text-base font-semibold tracking-[-0.01em]">{spec.title || 'Untitled chart'}</h1>
               <div className="font-mono text-xs text-faint">{info.file}</div>
+              <label
+                title="When you switch the mark, the agent picks the columns and settings that suit it"
+                className="ml-auto flex cursor-pointer items-center gap-1.5 self-center text-[11px] text-muted-foreground"
+              >
+                <input
+                  type="checkbox"
+                  checked={autoArrange}
+                  onChange={e => toggleAutoArrange(e.target.checked)}
+                  className="cursor-pointer accent-[var(--primary)]"
+                />
+                Arrange for me when I change the mark
+              </label>
               {chartScrolls && (
                 <button
                   type="button"
                   aria-pressed={fitChart}
                   onClick={() => setFitChart(on => !on)}
                   title="This chart is larger than the space it has. Choose between scrolling it and squeezing it in."
-                  className="ml-auto cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+                  className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
                 >
                   {fitChart ? 'Scroll at full size' : 'Fit to space'}
                 </button>
@@ -338,7 +341,7 @@ export function App() {
                 onClick={handleFix}
                 disabled={!ready || pending !== null}
                 title="Ask the agent to find and correct what is wrong with this chart"
-                className={`${chartScrolls ? '' : 'ml-auto '}cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40`}
+                className={`cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40`}
               >
                 Fix this chart
               </button>

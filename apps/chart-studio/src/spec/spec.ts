@@ -101,7 +101,7 @@ export function chartSizing(spec: Spec, schema: ColumnSchema[], box: Box, fit = 
     const panels = schema.find(column => column.name === facet.field)?.cardinality ?? columns;
     const rows = Math.max(1, Math.ceil(panels / columns));
     return {
-      width: Math.max(40, Math.floor((box.width - 120) / columns) - 44),
+      width: Math.max(40, Math.floor((box.width - 140) / columns) - 80),
       height: Math.max(30, Math.floor((box.height - 40) / rows) - 64),
       fillsWidth: true,
       fillsHeight: true,
@@ -110,12 +110,13 @@ export function chartSizing(spec: Spec, schema: ColumnSchema[], box: Box, fit = 
   if (facet?.field) {
     const columns = Math.max(1, Number(facet.columns) || DEFAULT_FACET_COLUMNS);
     // Room for each panel's own axis, plus the shared legend on the right.
-    const width = Math.max(140, Math.floor((box.width - 120) / columns) - 44);
+    const width = Math.max(140, Math.floor((box.width - 140) / columns) - 80);
     // Share the height between the rows of panels, within sensible limits for one small chart.
     const panels = schema.find(column => column.name === facet.field)?.cardinality ?? columns;
     const rows = Math.max(1, Math.ceil(panels / columns));
     const height = Math.round(Math.min(420, Math.max(140, (box.height - 40) / rows - 64)));
-    return { width, height, fillsWidth: false, fillsHeight: false };
+    // The panels are sized to fit across; the grid scrolls only when its rows do not fit down.
+    return { width, height, fillsWidth: true, fillsHeight: rows * (height + 64) + 40 <= box.height };
   }
 
   const fillsWidth = fit || bandCount(spec.encoding.x, schema) * X_STEP <= box.width - 80;
@@ -148,7 +149,8 @@ export function toRenderSpec(
     // Without a column count Vega-Lite lays every panel out in one long row.
     encoding.facet = { ...encoding.facet, columns: DEFAULT_FACET_COLUMNS };
   }
-  if (sizing.fillsHeight === false && encoding.x && !encoding.x.axis?.orient && encoding.x.axis !== null) {
+  const faceted = !!encoding.facet?.field;
+  if (!faceted && sizing.fillsHeight === false && encoding.x && !encoding.x.axis?.orient && encoding.x.axis !== null) {
     // On a chart taller than its frame the bottom is far away; start with the value axis in view.
     encoding.x = { ...encoding.x, axis: { ...encoding.x.axis, orient: 'top' } };
   }
@@ -162,6 +164,8 @@ export function toRenderSpec(
     width: sizing.width,
     height: sizing.height,
     ...(sizing.autosize ? { autosize: sizing.autosize } : {}),
+    // Every panel draws its own axes, still on a shared scale, so each can be read on its own.
+    ...(faceted ? { resolve: { axis: { x: 'independent', y: 'independent' } } } : {}),
     config: mergeConfig(THEME, config ?? {}),
   };
 }
