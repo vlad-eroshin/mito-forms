@@ -684,3 +684,32 @@ export function editedControlPaths(controls: Control[], before: Spec, after: Spe
 export function changedControlPaths(controls: Control[], before: Spec, after: Spec): string[] {
   return controls.filter(c => differs(c.read(before), c.read(after))).map(c => c.path(after));
 }
+
+const SUMMARISING_MARKS = ['bar', 'line', 'area'];
+const isDiscreteAxis = (channel: ChannelDef | undefined) =>
+  !!channel && (!!channel.bin || ['nominal', 'ordinal', 'temporal'].includes(channel.type ?? ''));
+
+/**
+ * Give a bar, line or area chart a Sum when a hand edit leaves its number without an aggregate.
+ *
+ * Without one, Vega-Lite stacks or overdraws every row that shares a category, which looks like a
+ * sum but reads as "None" in the Aggregate control. Sum says what is being drawn.
+ *
+ * It applies only at the moment the chart takes that shape: on switching to one of these marks, or
+ * on putting a different column on either axis. Choosing "None" afterwards is respected.
+ */
+export function withDefaultAggregate(before: Spec, after: Spec): Spec {
+  if (!SUMMARISING_MARKS.includes(after.mark.type)) return after;
+  const measure = measureAxis(after);
+  const category = measure === 'y' ? 'x' : 'y';
+  const number = after.encoding[measure];
+  if (!number?.field || number.type !== 'quantitative' || number.aggregate || number.bin) return after;
+  if (!isDiscreteAxis(after.encoding[category])) return after;
+
+  const reshaped =
+    before.mark.type !== after.mark.type ||
+    before.encoding.x?.field !== after.encoding.x?.field ||
+    before.encoding.y?.field !== after.encoding.y?.field ||
+    !!before.encoding.x?.bin !== !!after.encoding.x?.bin;
+  return reshaped ? setPath(after, `encoding.${measure}.aggregate`, 'sum') : after;
+}

@@ -6,7 +6,13 @@ import { loadTurns, saveTurns, type Turn } from './agent/turnLog';
 import { AgentPanel, type Pending } from './components/AgentPanel';
 import { ChartView } from './components/ChartView';
 import { SpecPanel } from './components/SpecPanel';
-import { buildControls, changedControlPaths, COLUMNS_SOURCE, editedControlPaths } from './controls/controls';
+import {
+  buildControls,
+  changedControlPaths,
+  COLUMNS_SOURCE,
+  editedControlPaths,
+  withDefaultAggregate,
+} from './controls/controls';
 import { buildDeclaration } from './controls/declaration';
 import { ModelChangedContext, studioRegistry } from './controls/registry';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
@@ -207,8 +213,10 @@ export function App() {
   );
 
   const handleEdit = useCallback(
-    (next: Spec) => {
-      const paths = editedControlPaths(controls, spec, next);
+    (edited: Spec) => {
+      // Work out what the person changed before any default is added on top of it.
+      const paths = editedControlPaths(controls, spec, edited);
+      const next = withDefaultAggregate(spec, edited);
       dispatch({ type: 'userEdit', spec: next, paths });
       const from = spec.mark.type;
       const to = next.mark.type;
