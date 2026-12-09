@@ -21,14 +21,15 @@ export type Control = {
   write: (spec: Spec, value: ParamValue) => Spec;
 };
 
-export type ControlFieldset = { name: string; title: string };
+/** `collapsed` sections start folded: the options people reach for less often. */
+export type ControlFieldset = { name: string; title: string; collapsed?: boolean };
 
 export const FIELDSETS: ControlFieldset[] = [
   { name: 'chart', title: 'Chart' },
   { name: 'shape', title: 'Data shaping' },
-  { name: 'mark', title: 'Mark' },
-  { name: 'axes', title: 'Axes' },
-  { name: 'look', title: 'Appearance' },
+  { name: 'mark', title: 'Mark', collapsed: true },
+  { name: 'axes', title: 'Axes', collapsed: true },
+  { name: 'look', title: 'Appearance', collapsed: true },
 ];
 
 const NONE = '__none__';
@@ -133,13 +134,30 @@ function pathSelect(
   };
 }
 
-/** A number bound directly to one spec path. Empty input removes the key. */
+/** A free-form number bound directly to one spec path. Emptying the field removes the key. */
 function pathNumber(
+  def: Pick<Control, 'name' | 'fieldset' | 'render'> & { label: string; path: string; placeholder?: string }
+): Control {
+  return {
+    name: def.name,
+    fieldset: def.fieldset,
+    path: () => def.path,
+    render: def.render,
+    field: { type: 'number', label: def.label, placeHolderText: def.placeholder },
+    read: spec => (getPath(spec, def.path) as number | undefined) ?? null,
+    write: (spec, value) => setPath(spec, def.path, typeof value === 'number' ? value : undefined),
+  };
+}
+
+/** A slider bound directly to one spec path. At `fallback`, Vega-Lite's own default, the key is removed. */
+function pathSlider(
   def: Pick<Control, 'name' | 'fieldset' | 'render'> & {
     label: string;
     path: string;
-    placeholder?: string;
-    slider?: { min: number; max: number; step: number; fallback: number };
+    min: number;
+    max: number;
+    step: number;
+    fallback: number;
   }
 ): Control {
   return {
@@ -148,17 +166,15 @@ function pathNumber(
     path: () => def.path,
     render: def.render,
     field: {
-      type: 'text',
+      type: 'slider',
       label: def.label,
-      placeHolderText: def.placeholder,
-      customProps: { numeric: true, ...(def.slider ? { slider: def.slider } : {}) },
+      minValue: def.min,
+      maxValue: def.max,
+      step: def.step,
+      default: def.fallback,
     },
-    read: spec => (getPath(spec, def.path) as number | undefined) ?? '',
-    write: (spec, value) => {
-      if (value === '' || value === null) return setPath(spec, def.path, undefined);
-      const parsed = Number(value);
-      return Number.isFinite(parsed) ? setPath(spec, def.path, parsed) : spec;
-    },
+    read: spec => (getPath(spec, def.path) as number | undefined) ?? def.fallback,
+    write: (spec, value) => setPath(spec, def.path, value === def.fallback ? undefined : value),
   };
 }
 
@@ -316,24 +332,13 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       fieldset: 'shape',
       path: () => 'encoding.x.bin.step',
       render: CONDITIONS.xBinned,
-      field: {
-        type: 'text',
-        label: 'Bin step',
-        placeHolderText: 'auto',
-        customProps: { numeric: true },
-      },
+      field: { type: 'number', label: 'Bin step', placeHolderText: 'auto', minValue: 0 },
       read: spec => {
         const bin = spec.encoding.x?.bin;
-        return (typeof bin === 'object' && bin.step) || '';
+        return (typeof bin === 'object' && bin.step) || null;
       },
-      write: (spec, value) => {
-        const step = Number(value);
-        return setPath(
-          spec,
-          'encoding.x.bin',
-          value !== '' && Number.isFinite(step) && step > 0 ? { step } : true
-        );
-      },
+      write: (spec, value) =>
+        setPath(spec, 'encoding.x.bin', typeof value === 'number' && value > 0 ? { step: value } : true),
     },
     {
       name: 'stack',
@@ -363,19 +368,26 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
     },
 
     // Mark options: depend on the mark type.
-    pathNumber({
+    pathSlider({
       name: 'opacity',
       fieldset: 'mark',
       label: 'Opacity',
       path: 'mark.opacity',
-      slider: { min: 0.05, max: 1, step: 0.05, fallback: 1 },
+      min: 0.05,
+      max: 1,
+      step: 0.05,
+      fallback: 1,
     }),
-    pathNumber({
+    pathSlider({
       name: 'size',
       fieldset: 'mark',
       label: 'Point size',
       path: 'mark.size',
-      placeholder: '30',
+      // Vega-Lite's size is the mark's area in square pixels; 30 is its default for points.
+      min: 10,
+      max: 300,
+      step: 10,
+      fallback: 30,
       render: CONDITIONS.pointLike,
     }),
     pathSwitch({

@@ -12,7 +12,7 @@ export function SpecPanel({ spec }: { spec: Spec }) {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col rounded-[10px] border border-border bg-card px-3.5 py-3">
+    <div className="flex min-h-[180px] flex-1 flex-col rounded-[10px] border border-border bg-card px-3.5 py-3">
       <div className="mb-2 flex items-center justify-between">
         <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
           Vega-Lite spec

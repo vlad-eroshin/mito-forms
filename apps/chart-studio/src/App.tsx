@@ -74,63 +74,68 @@ export function App() {
   const ready = dataset !== null && dataset.info.id === datasetId;
 
   return (
-    <div className="flex h-full min-w-[1100px] flex-col">
-      <header className="flex h-[52px] flex-none items-center gap-3.5 border-b border-border bg-card px-5">
-        <div className="size-[18px] rounded-[5px] bg-primary" aria-hidden="true" />
-        <div className="text-sm font-semibold tracking-[-0.01em]">Chart Studio</div>
-        <div className="h-[18px] w-px bg-border" />
-        <label htmlFor="dataset" className="sr-only">
-          Dataset
-        </label>
-        <select
-          id="dataset"
-          value={datasetId}
-          onChange={e => dispatch({ type: 'selectDataset', datasetId: e.target.value as DatasetId })}
-          className="cursor-pointer rounded-md border border-border bg-card px-2 py-1 font-mono text-[13px]"
-        >
-          {DATASETS.map(d => (
-            <option key={d.id} value={d.id}>
-              {d.file}
-            </option>
-          ))}
-        </select>
-        <div className="font-mono text-[13px] text-muted-foreground" data-testid="row-count">
-          {ready ? `${dataset.rows.length} rows · ${dataset.schema.length} columns` : 'loading…'}
-        </div>
-      </header>
-
-      <div className="flex min-h-0 flex-1">
-        <aside className="w-[280px] flex-none overflow-y-auto border-r border-border bg-card px-4 py-[18px]">
-          <div className="mb-3.5 text-[13px] font-semibold">Chart controls</div>
-          {ready && (
-            <FormEditor<Spec>
-              key={datasetId}
-              editorMetadata={declaration}
-              initialData={spec}
-              data={spec}
-              onChange={handleEdit}
-              dataSourceStates={dataSources}
-              componentRegistry={studioRegistry}
-              contextParams={spec as ParamsMap}
-            />
-          )}
-        </aside>
-
-        <main className="flex min-w-0 flex-1 flex-col gap-3 p-5">
-          <div className="flex items-baseline gap-2.5">
-            <h1 className="m-0 text-base font-semibold tracking-[-0.01em]">{spec.title || 'Untitled chart'}</h1>
-            <div className="font-mono text-xs text-faint">{info.file}</div>
+    // Fixed to the viewport so the page itself never scrolls: the toolbar stays put and each
+    // column scrolls on its own. Below the minimum width the whole app scrolls sideways.
+    <div className="fixed inset-0 overflow-x-auto overflow-y-hidden">
+      <div className="flex h-full min-w-[1100px] flex-col">
+        <header className="flex h-[52px] flex-none items-center gap-3.5 border-b border-border bg-card px-5">
+          <div className="size-[18px] rounded-[5px] bg-primary" aria-hidden="true" />
+          <div className="text-sm font-semibold tracking-[-0.01em]">Chart Studio</div>
+          <div className="h-[18px] w-px bg-border" />
+          <label htmlFor="dataset" className="sr-only">
+            Dataset
+          </label>
+          <select
+            id="dataset"
+            value={datasetId}
+            onChange={e => dispatch({ type: 'selectDataset', datasetId: e.target.value as DatasetId })}
+            className="cursor-pointer rounded-md border border-border bg-card px-2 py-1 font-mono text-[13px]"
+          >
+            {DATASETS.map(d => (
+              <option key={d.id} value={d.id}>
+                {d.file}
+              </option>
+            ))}
+          </select>
+          <div className="font-mono text-[13px] text-muted-foreground" data-testid="row-count">
+            {ready ? `${dataset.rows.length} rows · ${dataset.schema.length} columns` : 'loading…'}
           </div>
-          {loadError && (
-            <div role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-              {loadError}
-            </div>
-          )}
-          {ready && <ChartView spec={spec} rows={dataset.rows} />}
-          <SpecPanel spec={spec} />
-        </main>
+        </header>
 
-        <AgentPanel schema={ready ? dataset.schema : []} spec={spec} editedPaths={editedPaths} />
+        <div className="flex min-h-0 flex-1">
+          {/* `relative` keeps the selects' hidden native inputs inside this scroll area. */}
+          <aside className="relative w-[280px] flex-none overflow-y-auto border-r border-border bg-card px-4 py-[18px]">
+            <div className="mb-3.5 text-[13px] font-semibold">Chart controls</div>
+            {ready && (
+              <FormEditor<Spec>
+                key={datasetId}
+                editorMetadata={declaration}
+                initialData={spec}
+                data={spec}
+                onChange={handleEdit}
+                dataSourceStates={dataSources}
+                componentRegistry={studioRegistry}
+                contextParams={spec as ParamsMap}
+              />
+            )}
+          </aside>
+
+          <main className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-5">
+            <div className="flex items-baseline gap-2.5">
+              <h1 className="m-0 text-base font-semibold tracking-[-0.01em]">{spec.title || 'Untitled chart'}</h1>
+              <div className="font-mono text-xs text-faint">{info.file}</div>
+            </div>
+            {loadError && (
+              <div role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+                {loadError}
+              </div>
+            )}
+            {ready && <ChartView spec={spec} rows={dataset.rows} />}
+            <SpecPanel spec={spec} />
+          </main>
+
+          <AgentPanel schema={ready ? dataset.schema : []} spec={spec} editedPaths={editedPaths} />
+        </div>
       </div>
     </div>
   );

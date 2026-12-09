@@ -15,7 +15,7 @@ const asExpression = (condition: string) => `!{${condition}}`;
 export function buildDeclaration(controls: Control[]): EditorMetadata<Spec> {
   const reducers: ReducersMap<Spec>[string] = {};
 
-  const fieldSets: FieldSetMetadata[] = FIELDSETS.map(({ name, title }) => {
+  const fieldSets: FieldSetMetadata[] = FIELDSETS.map(({ name, title, collapsed }) => {
     const members = controls.filter(c => c.fieldset === name);
 
     reducers[name] = (spec: Spec, values: ParamsMap) =>
@@ -30,6 +30,8 @@ export function buildDeclaration(controls: Control[]): EditorMetadata<Spec> {
     return {
       name,
       title,
+      collapsible: true,
+      collapsed,
       render: allConditional
         ? asExpression(members.map(c => `(${c.render})`).join(' || '))
         : undefined,
