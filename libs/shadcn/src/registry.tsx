@@ -32,6 +32,8 @@ import { StaticText } from './inputs/StaticText';
 import { ButtonSelector } from './inputs/ButtonSelector';
 import { CheckList } from './inputs/CheckList';
 import { SwitchList } from './inputs/SwitchList';
+import { NumberField } from './inputs/NumberField';
+import { SliderField } from './inputs/SliderField';
 
 // Import decorators
 import { FieldDecorator, HorizontalFieldDecorator } from './decorators/FieldDecorator';
@@ -60,7 +62,9 @@ const inputFields: InputFieldRegistry = {
   staticText: StaticText,
   buttonSelector: ButtonSelector,
   checkList: CheckList,
-  switchList: SwitchList
+  switchList: SwitchList,
+  number: NumberField,
+  slider: SliderField
 };
 
 // Create the utility components registry

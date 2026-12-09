@@ -140,6 +140,26 @@ export const createMockComponentRegistry = (): ComponentRegistry => {
     ),
     progress: (props: FormInputFieldProps) => <div>Progress</div>,
     buttonSelector: (props: FormInputFieldProps) => <div>Button Selector</div>,
+    number: (props: FormInputFieldProps) => (
+      <input
+        type="number"
+        id={props.config.name}
+        value={(props.value as number) ?? ''}
+        onChange={e =>
+          props.onChange({
+            [props.config.name]: e.target.value === '' ? null : Number(e.target.value),
+          })
+        }
+      />
+    ),
+    slider: (props: FormInputFieldProps) => (
+      <input
+        type="range"
+        id={props.config.name}
+        value={(props.value as number) ?? 0}
+        onChange={e => props.onChange({ [props.config.name]: Number(e.target.value) })}
+      />
+    ),
   };
 
   return {

@@ -37,6 +37,8 @@ yarn add @mito-forms/bulma
 - `BulmaField` - General-purpose input field supporting various types.
 - `ButtonSelector` - Bulma-styled button group selector.
 - `SwitchInput` - Toggle switches based on form field state.
+- `NumberField` - Numeric input (`type: 'number'`); reports a number, honours `minValue` / `maxValue`.
+- `SliderField` - Single-value slider (`type: 'slider'`) with `minValue`, `maxValue` and `step`.
 - `LoadingIndicator` - Simple Bulma-based spinner component.
 
 More components are being added to cover broader form needs.

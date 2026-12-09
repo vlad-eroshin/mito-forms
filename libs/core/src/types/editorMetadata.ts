@@ -184,7 +184,9 @@ export type InputFieldType =
   | 'textbox'
   | 'password'
   | 'progress'
-  | 'buttonSelector';
+  | 'buttonSelector'
+  | 'number'
+  | 'slider';
 
 /**
  * Metadata about individual input field and label for it
@@ -209,8 +211,21 @@ export type InputField = {
   dataBindings?: DataSourceBinding[];
   validator?: ValidatorType | ValidationFunctionType<string>;
   render?: boolean | string;
+  /**
+   * Lower bound. For `number` the entered value is clamped to it when the field loses focus;
+   * for `slider` it is the start of the track (default 0). Also used by the `number` validator.
+   */
   minValue?: number;
+  /**
+   * Upper bound. For `number` the entered value is clamped to it when the field loses focus;
+   * for `slider` it is the end of the track (default 100). Also used by the `number` validator.
+   */
   maxValue?: number;
+  /**
+   * Increment for `number` and `slider` fields. Sliders snap to it (default 1) and it decides how
+   * many decimals the slider's value readout shows.
+   */
+  step?: number;
   multiSelect?: boolean;
   /**
    * Name of the component decorator to be used.
