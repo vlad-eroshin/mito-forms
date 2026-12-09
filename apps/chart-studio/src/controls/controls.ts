@@ -80,8 +80,8 @@ export const COLUMNS_SOURCE = 'columns';
  * the same declaration serves every dataset.
  */
 function columnOptions(leading: InputOption[] = []): DataSourceBinding[] {
-  // `params.type` lets the dropdown draw an icon for what kind of column each one is.
-  const columns = '[].{value: name, label: name, params: {type: type}}';
+  // Each column names the icon for its type; the registry supplies the drawings.
+  const columns = '[].{value: name, label: name, icon: type}';
   return [
     {
       datasourceId: COLUMNS_SOURCE,

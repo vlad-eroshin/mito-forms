@@ -3,6 +3,7 @@ import type {
   BlockComponentProps,
   ComponentRegistry,
   DecoratorRegistry,
+  IconRegistry,
   FieldsetProps,
   FormMetadata,
   InputFieldLayoutProps,
@@ -96,10 +97,12 @@ const decorators: DecoratorRegistry = {
 const buildRegistry = (
   inputs: InputFieldRegistry,
   utils: UtilityComponentRegistry,
-  decoratorRegistry: DecoratorRegistry
+  decoratorRegistry: DecoratorRegistry,
+  icons: IconRegistry
 ): ComponentRegistry => {
   const custom = decoratorRegistry.customDecorators;
   return {
+    icons,
     inputFields: inputs,
     utilityComponents: utils,
     decorators: decoratorRegistry,
@@ -119,6 +122,8 @@ const buildRegistry = (
 };
 
 export type ShadcnRegistryOverrides = {
+  /** Icons that options can name through `InputOption.icon`. The adapter ships none of its own. */
+  icons?: IconRegistry;
   inputFields?: Partial<InputFieldRegistry>;
   utilityComponents?: Partial<UtilityComponentRegistry>;
   decorators?: Partial<Omit<DecoratorRegistry, 'customDecorators'>> & {
@@ -144,7 +149,8 @@ export const createShadcnComponentRegistry = (
         ...decorators.customDecorators,
         ...overrides.decorators?.customDecorators
       }
-    }
+    },
+    { ...overrides.icons }
   );
 
 /** Shared default registry. Use createShadcnComponentRegistry() to customize. */

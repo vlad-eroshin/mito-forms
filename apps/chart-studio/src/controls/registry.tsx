@@ -1,19 +1,13 @@
-import { createContext, useContext, type FunctionComponent, type JSX } from 'react';
+import { createContext, useContext, type FunctionComponent } from 'react';
 import type {
   FieldsetProps,
   FormInputFieldProps,
+  IconProps,
+  IconRegistry,
   InputFieldLayoutProps,
   InputOption,
 } from '@mito-forms/core';
-import { getFieldId } from '@mito-forms/core';
-import {
-  createShadcnComponentRegistry,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@mito-forms/shadcn';
+import { createShadcnComponentRegistry } from '@mito-forms/shadcn';
 
 const LABEL = 'text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground';
 
@@ -114,76 +108,35 @@ const Segmented: FunctionComponent<FormInputFieldProps> = ({ config, value, onCh
   </div>
 );
 
-const TYPE_ICON: Record<string, { title: string; glyph: JSX.Element }> = {
-  quantitative: { title: 'Number', glyph: <path d="M9 4L7 20M17 4l-2 16M4 9h16M3 15h16" /> },
-  nominal: {
-    title: 'Text',
-    glyph: <path d="M3 18l4.5-12h1L13 18M4.7 14h6.6M21 18v-5a2.5 2.5 0 00-5 0v2.5a2.5 2.5 0 005 0" />,
-  },
-  ordinal: { title: 'Ordered category', glyph: <path d="M10 6h11M10 12h11M10 18h11M4 5l1-1v4M3.5 16.5a1.25 1.25 0 112.3.7L3.5 20H6" /> },
-  temporal: { title: 'Date', glyph: <path d="M4 7a2 2 0 012-2h12a2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2zM4 10h16M8 3v4M16 3v4" /> },
-};
-
-/** Small mark for the kind of column an option is. An empty slot keeps the other options aligned. */
-function TypeIcon({ type }: { type?: string }) {
-  const icon = type ? TYPE_ICON[type] : undefined;
-  return (
+/** One stroked glyph on the adapter's icon grid, in the app's accent colour. */
+const glyph =
+  (path: string): FunctionComponent<IconProps> =>
+  ({ className }) => (
     <svg
-      width="13"
-      height="13"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      role={icon ? 'img' : undefined}
-      aria-label={icon?.title}
-      aria-hidden={icon ? undefined : true}
-      className="flex-none text-primary"
+      aria-hidden="true"
+      className={`text-primary ${className ?? ''}`}
     >
-      {icon?.glyph}
+      <path d={path} />
     </svg>
   );
-}
 
-/**
- * The adapter's dropdown, plus a type icon in front of options that are columns (those carrying
- * `params.type`). Dropdowns without column options look exactly as before.
- */
-const StudioSelect: FunctionComponent<FormInputFieldProps> = ({ config, value, onChange, options, fieldIndex }) => {
-  const inputId = getFieldId(config, fieldIndex);
-  const list = ((options as InputOption[] | undefined) ?? []).filter(option => typeof option === 'object');
-  const typed = list.some(option => option.params?.type);
-  return (
-    <Select
-      value={value !== undefined && value !== null ? `${value}` : ''}
-      onValueChange={(next: string) => onChange({ [config.name]: next })}
-      disabled={config.disabled}
-    >
-      <SelectTrigger id={inputId} data-testid={inputId} className="w-full">
-        <SelectValue placeholder={config.placeHolderText || 'Select an option'} />
-      </SelectTrigger>
-      <SelectContent>
-        {list.map(option => (
-          <SelectItem key={String(option.value)} value={`${option.value}`} disabled={option.disabled}>
-            {typed ? (
-              <span className="flex items-center gap-2">
-                <TypeIcon type={option.params?.type as string | undefined} />
-                {option.label}
-              </span>
-            ) : (
-              option.label
-            )}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
+/** Column type icons, named after Vega-Lite's field types so a column's `type` is its icon name. */
+const COLUMN_TYPE_ICONS: IconRegistry = {
+  quantitative: glyph('M9 4L7 20M17 4l-2 16M4 9h16M3 15h16'),
+  nominal: glyph('M3 18l4.5-12h1L13 18M4.7 14h6.6M21 18v-5a2.5 2.5 0 00-5 0v2.5a2.5 2.5 0 005 0'),
+  ordinal: glyph('M10 6h11M10 12h11M10 18h11M4 5l1-1v4M3.5 16.5a1.25 1.25 0 112.3.7L3.5 20H6'),
+  temporal: glyph('M4 7a2 2 0 012-2h12a2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2zM4 10h16M8 3v4M16 3v4'),
 };
 
 export const studioRegistry = createShadcnComponentRegistry({
-  inputFields: { buttonSelector: Segmented, select: StudioSelect },
+  icons: COLUMN_TYPE_ICONS,
+  inputFields: { buttonSelector: Segmented },
   decorators: {
     defaultFieldDecorator: StudioField,
     defaultFieldsetDecorator: StudioFieldset,
