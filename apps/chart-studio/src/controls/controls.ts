@@ -506,33 +506,21 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       fieldset: 'shape',
       path: spec => `encoding.${categoryAxis(spec)}.sort`,
       render: dateCategory,
+      // Dates have one meaningful order, so the only choice is which end comes first.
       field: {
         type: 'select',
         label: 'Sort',
         options: options([
           [NONE, 'Oldest first'],
-          ['name-desc', 'Newest first'],
-          ['value-desc', 'Largest value first'],
-          ['value-asc', 'Smallest value first'],
+          ['newest', 'Newest first'],
         ]),
       },
-      read: spec => {
-        const sort = spec.encoding[categoryAxis(spec)]?.sort;
-        const measure = measureAxis(spec);
-        if (sort === `-${measure}`) return 'value-desc';
-        if (sort === measure) return 'value-asc';
-        if (sort === 'descending') return 'name-desc';
-        return NONE;
-      },
-      // A time axis is continuous and can only run forwards or backwards. Ordering the dates by
-      // value needs them as separate bands, which is what the ordinal type gives.
+      read: spec => (spec.encoding[categoryAxis(spec)]?.sort === 'descending' ? 'newest' : NONE),
       write: (spec, value) => {
         const axis = categoryAxis(spec);
-        const measure = measureAxis(spec);
-        const byValue = value === 'value-desc' || value === 'value-asc';
-        const sort = value === 'value-desc' ? `-${measure}` : value === 'value-asc' ? measure : value === 'name-desc' ? 'descending' : undefined;
-        const typed = setPath(spec, `encoding.${axis}.type`, byValue ? 'ordinal' : 'temporal');
-        return setPath(typed, `encoding.${axis}.sort`, sort);
+        // Also puts a date the model typed as categories back on a time axis.
+        const typed = setPath(spec, `encoding.${axis}.type`, 'temporal');
+        return setPath(typed, `encoding.${axis}.sort`, value === 'newest' ? 'descending' : undefined);
       },
     }),
     ...binControls('x', 'X', numeric),
