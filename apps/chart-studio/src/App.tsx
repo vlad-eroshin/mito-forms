@@ -16,6 +16,7 @@ import {
 import { buildDeclaration } from './controls/declaration';
 import { ModelChangedContext, studioRegistry } from './controls/registry';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
+import { lastDatasetId, loadChart, saveChart } from './spec/chartStore';
 import type { Spec } from './spec/spec';
 
 /**
@@ -31,7 +32,8 @@ type StudioAction =
   | { type: 'selectDataset'; datasetId: DatasetId }
   | { type: 'userEdit'; spec: Spec; paths: string[] }
   | { type: 'modelEdit'; spec: Spec; changedPaths: string[]; releasedPaths: string[] }
-  | { type: 'restore'; chart: ChartState };
+  | { type: 'restore'; chart: ChartState }
+  | { type: 'reset' };
 
 const without = (list: string[], remove: string[]) => list.filter(item => !remove.includes(item));
 const union = (list: string[], add: string[]) => Array.from(new Set([...list, ...add]));
@@ -39,9 +41,11 @@ const union = (list: string[], add: string[]) => Array.from(new Set([...list, ..
 function studioReducer(state: StudioState, action: StudioAction): StudioState {
   switch (action.type) {
     case 'selectDataset':
+      return openDataset(action.datasetId);
+    case 'reset':
       return {
-        datasetId: action.datasetId,
-        spec: getDatasetInfo(action.datasetId).defaultSpec,
+        datasetId: state.datasetId,
+        spec: getDatasetInfo(state.datasetId).defaultSpec,
         editedPaths: [],
         modelPaths: [],
       };
@@ -67,12 +71,16 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
   }
 }
 
-const initialState: StudioState = {
-  datasetId: 'cars',
-  spec: DATASETS[0].defaultSpec,
-  editedPaths: [],
-  modelPaths: [],
-};
+/** A dataset opens on the chart it was left with, or on its default chart the first time. */
+function openDataset(datasetId: DatasetId): StudioState {
+  const saved = loadChart(datasetId);
+  return saved
+    ? { datasetId, ...saved }
+    : { datasetId, spec: getDatasetInfo(datasetId).defaultSpec, editedPaths: [], modelPaths: [] };
+}
+
+/** The app opens on the dataset that was open last. */
+const initialState = (): StudioState => openDataset(lastDatasetId(DATASETS.map(d => d.id)) ?? DATASETS[0].id);
 
 const AUTO_ARRANGE_KEY = 'chart-studio:auto-arrange';
 
@@ -80,7 +88,7 @@ const AUTO_ARRANGE_KEY = 'chart-studio:auto-arrange';
 type Undo = { turnId: string; result: Spec; previous: ChartState };
 
 export function App() {
-  const [state, dispatch] = useReducer(studioReducer, initialState);
+  const [state, dispatch] = useReducer(studioReducer, undefined, initialState);
   const { datasetId, spec, editedPaths, modelPaths } = state;
   const [dataset, setDataset] = useState<LoadedDataset | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -102,6 +110,9 @@ export function App() {
       cancelled = true;
     };
   }, [datasetId]);
+
+  // The chart is saved with every change, next to this dataset's conversation.
+  useEffect(() => saveChart(datasetId, { spec, editedPaths, modelPaths }), [datasetId, spec, editedPaths, modelPaths]);
 
   const controls = useMemo(() => (dataset ? buildControls(dataset.schema) : []), [dataset]);
   const declaration = useMemo(() => buildDeclaration(controls), [controls]);
@@ -336,6 +347,18 @@ export function App() {
                   {fitChart ? 'Scroll at full size' : 'Fit to space'}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  dispatch({ type: 'reset' });
+                  setUndo(null);
+                }}
+                disabled={!ready || pending !== null || spec === info.defaultSpec}
+                title="Go back to this dataset's starting chart. The conversation is kept."
+                className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
+              >
+                Reset chart
+              </button>
               <button
                 type="button"
                 onClick={handleFix}
