@@ -11,12 +11,12 @@
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "types": ["vite/client"],
+    "types": ["vite/client", "node"],
     "baseUrl": ".",
     "paths": {
       "@mito-forms/core": ["../../dist/core/index.d.ts"],
       "@mito-forms/shadcn": ["../../dist/shadcn/index.d.ts"]
     }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "server", "vite.config.ts"]
 }

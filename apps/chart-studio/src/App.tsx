@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { DataStatus, FormEditor, ResultFormat, type DataSourceState, type ParamsMap } from '@mito-forms/core';
+import { runTurn } from './agent/runTurn';
+import { loadTurns, saveTurns, type Turn } from './agent/turnLog';
 import { AgentPanel } from './components/AgentPanel';
 import { ChartView } from './components/ChartView';
 import { SpecPanel } from './components/SpecPanel';
@@ -14,7 +16,8 @@ type StudioState = { datasetId: DatasetId; spec: Spec; editedPaths: string[] };
 
 type StudioAction =
   | { type: 'selectDataset'; datasetId: DatasetId }
-  | { type: 'userEdit'; spec: Spec; paths: string[] };
+  | { type: 'userEdit'; spec: Spec; paths: string[] }
+  | { type: 'modelEdit'; spec: Spec };
 
 function studioReducer(state: StudioState, action: StudioAction): StudioState {
   switch (action.type) {
@@ -26,6 +29,9 @@ function studioReducer(state: StudioState, action: StudioAction): StudioState {
         spec: action.spec,
         editedPaths: Array.from(new Set([...state.editedPaths, ...action.paths])),
       };
+    case 'modelEdit':
+      // A validated spec from the model replaces the chart; hand-edit tracking is left alone.
+      return { ...state, spec: action.spec };
   }
 }
 
@@ -74,6 +80,48 @@ export function App() {
 
   const info = getDatasetInfo(datasetId);
   const ready = dataset !== null && dataset.info.id === datasetId;
+
+  // The conversation lives in the browser, one per dataset; the agent function keeps nothing.
+  const [turns, setTurns] = useState<Turn[]>(() => loadTurns(datasetId));
+  const [pending, setPending] = useState<string | null>(null);
+  const inFlight = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setTurns(loadTurns(datasetId));
+    setPending(null);
+    // Switching dataset abandons a turn still in flight: its answer is about another dataset.
+    return () => inFlight.current?.abort();
+  }, [datasetId]);
+
+  const handleSend = useCallback(
+    async (message: string) => {
+      if (!dataset || dataset.info.id !== datasetId) return;
+      const controller = new AbortController();
+      inFlight.current = controller;
+      setPending(message);
+      try {
+        const result = await runTurn(
+          message,
+          { datasetId, datasetFile: info.file, schema: dataset.schema, rows: dataset.rows, spec, editedPaths, turns },
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+        if (result.spec) dispatch({ type: 'modelEdit', spec: result.spec });
+        const next = [...turns, result.turn];
+        setTurns(next);
+        saveTurns(datasetId, next);
+        setPending(null);
+      } catch {
+        // Aborted by a dataset switch; the effect above has already reset the panel.
+      }
+    },
+    [dataset, datasetId, info.file, spec, editedPaths, turns]
+  );
+
+  const handleNewChat = useCallback(() => {
+    setTurns([]);
+    saveTurns(datasetId, []);
+  }, [datasetId]);
 
   return (
     // Fixed to the viewport so the page itself never scrolls: the toolbar stays put and each
@@ -149,7 +197,15 @@ export function App() {
             )}
           </main>
 
-          <AgentPanel schema={ready ? dataset.schema : []} spec={spec} editedPaths={editedPaths} />
+          <AgentPanel
+            schema={ready ? dataset.schema : []}
+            editedPaths={editedPaths}
+            turns={turns}
+            pending={pending}
+            disabled={!ready}
+            onSend={handleSend}
+            onNewChat={handleNewChat}
+          />
         </div>
       </div>
     </div>

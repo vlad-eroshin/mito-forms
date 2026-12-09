@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { failuresAsJsonl, readFailures } from '../agent/failureLog';
+import type { Turn } from '../agent/turnLog';
 import type { ColumnSchema } from '../data/schema';
-import type { Spec } from '../spec/spec';
 
 const TYPE_LABEL = { quantitative: 'number', nominal: 'category', ordinal: 'ordered', temporal: 'date' };
 
@@ -8,58 +10,211 @@ function describe(column: ColumnSchema) {
   return `${column.cardinality} values`;
 }
 
-/**
- * Right-hand column. The agent itself arrives in step 3; until then this shows exactly what a turn
- * will carry: the column schema (never the rows) and the paths the user has edited by hand.
- */
-export function AgentPanel({
-  schema,
-  spec,
-  editedPaths,
-}: {
-  schema: ColumnSchema[];
-  spec: Spec;
-  editedPaths: string[];
-}) {
-  const state = { mark: spec.mark.type, edited: editedPaths };
+const OUTCOME_NOTE: Partial<Record<Turn['outcome'], { text: string; tone: 'ok' | 'warn' | 'bad' }>> = {
+  chart_updated: { text: 'Chart updated', tone: 'ok' },
+  chart_repaired: { text: 'Chart updated after one repair', tone: 'warn' },
+  chart_rejected: { text: 'Chart left unchanged: the spec was invalid twice', tone: 'bad' },
+  failed: { text: 'No answer', tone: 'bad' },
+};
+
+const TONE = {
+  ok: 'text-emerald-700',
+  warn: 'text-amber-700',
+  bad: 'text-red-700',
+};
+
+function TurnView({ turn }: { turn: Turn }) {
+  const note = OUTCOME_NOTE[turn.outcome];
   return (
-    <aside className="flex w-[320px] flex-none flex-col gap-3.5 overflow-y-auto border-l border-border bg-card px-4 py-[18px]">
-      <div className="text-[13px] font-semibold">Agent</div>
-
-      <div className="rounded-[9px] border border-border bg-background px-3 py-[11px]">
-        <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-          State sent with the turn
-        </div>
-        <pre data-testid="turn-state" className="m-0 whitespace-pre-wrap font-mono text-[10.5px] leading-[1.6] text-[#44403C]">
-          {JSON.stringify(state, null, 2)}
-        </pre>
+    <li className="flex flex-col gap-1.5" data-testid="turn" data-outcome={turn.outcome}>
+      <div className="self-end rounded-[9px] bg-primary px-3 py-1.5 text-[13px] leading-snug text-primary-foreground">
+        {turn.user}
       </div>
-      <div className="text-[11px] leading-normal text-faint">
-        The <code className="font-mono text-[10.5px] text-muted-foreground">edited</code> list is what will stop the
-        model overwriting a choice you made by hand.
-      </div>
-
-      <div>
-        <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-          What the model sees · {schema.length} columns
+      {turn.assistant && (
+        <div className="whitespace-pre-wrap rounded-[9px] border border-border bg-background px-3 py-2 text-[13px] leading-normal">
+          {turn.assistant}
         </div>
-        <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {schema.map(column => (
-            <li key={column.name} className="flex items-baseline gap-2 text-xs">
-              <span className="min-w-0 flex-1 truncate font-mono text-[11px]" title={column.name}>
-                {column.name}
-              </span>
-              <span className="flex-none text-[11px] text-muted-foreground">{TYPE_LABEL[column.type]}</span>
-              <span className="w-[92px] flex-none truncate text-right font-mono text-[10.5px] text-faint">
-                {describe(column)}
-              </span>
+      )}
+      {note && <div className={`text-[11px] font-medium ${TONE[note.tone]}`}>{note.text}</div>}
+      {turn.overrides && turn.overrides.length > 0 && (
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] text-muted-foreground">
+          {turn.overrides.map(override => (
+            <li key={override.path}>
+              Changed your <code className="font-mono text-[10.5px]">{override.path}</code>
+              {override.reason && `: ${override.reason}`}
             </li>
           ))}
         </ul>
+      )}
+      {turn.errors && turn.errors.length > 0 && (
+        <details className="text-[11px] text-muted-foreground">
+          <summary className="cursor-pointer">
+            {turn.outcome === 'chart_repaired' ? 'What was wrong the first time' : 'Details'}
+          </summary>
+          <ul className="mt-1 mb-0 flex list-disc flex-col gap-0.5 pl-4 font-mono text-[10.5px] leading-normal">
+            {turn.errors.map(error => (
+              <li key={error}>{error}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </li>
+  );
+}
+
+function downloadFailures() {
+  const url = URL.createObjectURL(new Blob([failuresAsJsonl()], { type: 'application/jsonl' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'chart-studio-failures.jsonl';
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Right-hand column: the conversation with the model. Each turn sends the column summary below
+ * (never the rows), the current spec and the list of hand edits.
+ */
+export function AgentPanel({
+  schema,
+  editedPaths,
+  turns,
+  pending,
+  disabled,
+  onSend,
+  onNewChat,
+}: {
+  schema: ColumnSchema[];
+  editedPaths: string[];
+  turns: Turn[];
+  /** The message being worked on, if any. */
+  pending: string | null;
+  disabled: boolean;
+  onSend: (message: string) => void;
+  onNewChat: () => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const end = useRef<HTMLDivElement>(null);
+  // Re-read on every change to the conversation: a turn is what adds failures.
+  const failureCount = readFailures().length;
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [turns.length, pending]);
+
+  const busy = pending !== null;
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    const message = draft.trim();
+    if (!message || busy || disabled) return;
+    setDraft('');
+    onSend(message);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      submit();
+    }
+  };
+
+  return (
+    <aside className="flex w-[320px] flex-none flex-col border-l border-border bg-card">
+      <div className="flex flex-none items-center justify-between px-4 pt-[18px] pb-3">
+        <div className="text-[13px] font-semibold">Agent</div>
+        <button
+          type="button"
+          onClick={onNewChat}
+          disabled={busy || turns.length === 0}
+          className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
+        >
+          New chat
+        </button>
       </div>
 
-      <div className="mt-auto rounded-[9px] border border-border bg-background px-3.5 py-2.5 text-[13px] text-faint">
-        The agent is not connected yet.
+      <div className="min-h-0 flex-1 overflow-y-auto px-4">
+        {turns.length === 0 && !busy && (
+          <p className="m-0 text-[13px] leading-normal text-faint">
+            Ask for a chart or a change, such as "show average horsepower by origin as bars". The chart and its
+            controls update together.
+          </p>
+        )}
+        <ul className="m-0 flex list-none flex-col gap-4 p-0">
+          {turns.map(turn => (
+            <TurnView key={turn.id} turn={turn} />
+          ))}
+          {busy && (
+            <li className="flex flex-col gap-1.5">
+              <div className="self-end rounded-[9px] bg-primary px-3 py-1.5 text-[13px] leading-snug text-primary-foreground">
+                {pending}
+              </div>
+              <div role="status" className="text-[12px] text-muted-foreground">
+                Working…
+              </div>
+            </li>
+          )}
+        </ul>
+        <div ref={end} className="h-3" />
+      </div>
+
+      <div className="flex flex-none flex-col gap-2.5 border-t border-border px-4 py-3">
+        <form onSubmit={submit} className="flex flex-col gap-1.5">
+          <label htmlFor="agent-message" className="sr-only">
+            Message to the agent
+          </label>
+          <textarea
+            id="agent-message"
+            rows={2}
+            value={draft}
+            onChange={event => setDraft(event.target.value)}
+            onKeyDown={onKeyDown}
+            disabled={disabled}
+            placeholder="Describe a chart or a change"
+            className="w-full resize-none rounded-[9px] border border-border bg-background px-3 py-2 text-[13px] leading-snug outline-none focus:border-primary"
+          />
+          <button
+            type="submit"
+            disabled={busy || disabled || draft.trim() === ''}
+            className="cursor-pointer self-end rounded-md bg-primary px-3 py-1 text-[12px] font-medium text-primary-foreground disabled:cursor-default disabled:opacity-40"
+          >
+            Send
+          </button>
+        </form>
+
+        <details className="text-[11px] text-muted-foreground">
+          <summary className="cursor-pointer">
+            What the model sees · {schema.length} columns · {editedPaths.length} hand edits
+          </summary>
+          <ul className="mt-1.5 mb-0 flex list-none flex-col gap-1 p-0">
+            {schema.map(column => (
+              <li key={column.name} className="flex items-baseline gap-2">
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground" title={column.name}>
+                  {column.name}
+                </span>
+                <span className="flex-none">{TYPE_LABEL[column.type]}</span>
+                <span className="w-[86px] flex-none truncate text-right font-mono text-[10.5px] text-faint">
+                  {describe(column)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2">
+            Edited by hand:{' '}
+            <span className="font-mono text-[10.5px]" data-testid="edited-paths">
+              {editedPaths.length > 0 ? editedPaths.join(', ') : 'nothing yet'}
+            </span>
+          </div>
+          <div className="mt-1 text-faint">The rows themselves are never sent.</div>
+        </details>
+
+        {failureCount > 0 && (
+          <button
+            type="button"
+            onClick={downloadFailures}
+            className="cursor-pointer self-start text-[11px] text-muted-foreground underline underline-offset-2"
+          >
+            Download failure log ({failureCount})
+          </button>
+        )}
       </div>
     </aside>
   );
