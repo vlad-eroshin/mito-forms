@@ -10,7 +10,7 @@ import {
   type ParamValue,
 } from '@mito-forms/core';
 import type { ColumnSchema } from '../data/schema';
-import type { ChannelDef, Spec } from '../spec/spec';
+import { DEFAULT_FACET_COLUMNS, type ChannelDef, type Spec } from '../spec/spec';
 
 /**
  * One chart control: a mito-forms field bound to a place in the Vega-Lite spec.
@@ -64,6 +64,7 @@ export const FIELDSETS: ControlFieldset[] = [
   { name: 'shape', title: 'Data shaping' },
   { name: 'mark', title: 'Mark', collapsed: true },
   { name: 'axes', title: 'Axes', collapsed: true },
+  { name: 'tooltip', title: 'Tooltip', collapsed: true },
   { name: 'look', title: 'Appearance', collapsed: true },
 ];
 
@@ -79,7 +80,8 @@ export const COLUMNS_SOURCE = 'columns';
  * the same declaration serves every dataset.
  */
 function columnOptions(leading: InputOption[] = []): DataSourceBinding[] {
-  const columns = '[].{value: name, label: name}';
+  // Each column names the icon for its type; the registry supplies the drawings.
+  const columns = '[].{value: name, label: name, icon: type}';
   return [
     {
       datasourceId: COLUMNS_SOURCE,
@@ -98,24 +100,40 @@ const X = '_CONTEXT.encoding.x';
 const Y = '_CONTEXT.encoding.y';
 const MARK = '_CONTEXT.mark.type';
 const oneOf = (expr: string, values: string[]) => `contains(\`${JSON.stringify(values)}\`, ${expr})`;
+/** The JMESPath library reads a bare `!a.b` as `(!a).b`, which is always null; the brackets are required. */
+const not = (expr: string) => `!(${expr})`;
 const isQuantitative = (channel: string) => `${channel}.type == 'quantitative'`;
 const isDiscrete = (channel: string) => oneOf(`${channel}.type`, ['nominal', 'ordinal', 'temporal']);
 
 export const CONDITIONS = {
-  /** One axis is a category or a date, the other a number: the number can be summarised. */
-  canAggregate: `(${isDiscrete(X)} && ${isQuantitative(Y)}) || (${isDiscrete(Y)} && ${isQuantitative(X)})`,
+  /**
+   * The number on one axis can be summarised: the other axis is a category, a date or binned
+   * ranges. Also true whenever an aggregate is already set, so it can always be seen and changed.
+   */
+  canAggregate:
+    `(${isDiscrete(X)} && ${isQuantitative(Y)}) || (${isDiscrete(Y)} && ${isQuantitative(X)})` +
+    ` || (${X}.bin && ${isQuantitative(Y)}) || (${Y}.bin && ${isQuantitative(X)})` +
+    ` || ${X}.aggregate || ${Y}.aggregate`,
+  /** A category on one axis and a number on the other: the categories can be ordered by the number. */
+  canSort:
+    `(${oneOf(`${X}.type`, ['nominal', 'ordinal'])} && ${isQuantitative(Y)})` +
+    ` || (${oneOf(`${Y}.type`, ['nominal', 'ordinal'])} && ${isQuantitative(X)})`,
+  hasX: `${X}.field || ${X}.aggregate`,
+  hasY: `${Y}.field || ${Y}.aggregate`,
   xTemporal: `${X}.type == 'temporal'`,
-  xQuantitative: isQuantitative(X),
-  xBinned: `${isQuantitative(X)} && ${X}.bin`,
-  xContinuousScale: `${isQuantitative(X)} && !${X}.bin`,
-  yQuantitative: isQuantitative(Y),
+  xContinuousScale: `${isQuantitative(X)} && ${not(`${X}.bin`)}`,
+  yQuantitative: `${isQuantitative(Y)} && ${not(`${Y}.bin`)}`,
   canStack: `${oneOf(MARK, ['bar', 'area'])} && _CONTEXT.encoding.color.field`,
   pointLike: oneOf(MARK, ['point', 'circle']),
   isPoint: `${MARK} == 'point'`,
   lineLike: oneOf(MARK, ['line', 'area']),
   isLine: `${MARK} == 'line'`,
   colorBound: '_CONTEXT.encoding.color.field',
-  colorUnbound: '!_CONTEXT.encoding.color.field',
+  /** Anything that draws a legend: colour or size bound to a column. */
+  hasLegend: '_CONTEXT.encoding.color.field || _CONTEXT.encoding.size.field',
+  sizeUnbound: `${oneOf(MARK, ['point', 'circle'])} && ${not('_CONTEXT.encoding.size.field')}`,
+  faceted: '_CONTEXT.encoding.facet.field',
+  colorUnbound: not('_CONTEXT.encoding.color.field'),
 };
 
 // --- Helpers -------------------------------------------------------------------------------------
@@ -126,10 +144,16 @@ const options = (values: [string, string][]): InputOption[] =>
 /** The axis holding the number when the other axis is discrete; the target of aggregate and stack. */
 function measureAxis(spec: Spec): 'x' | 'y' {
   const { x, y } = spec.encoding;
-  if (y?.type === 'quantitative') return 'y';
-  if (x?.type === 'quantitative') return 'x';
+  // An axis that is already aggregated is the measure, whatever the other one holds.
+  if (x?.aggregate && !y?.aggregate) return 'x';
+  // A binned axis holds ranges, not the number being measured.
+  if (y?.type === 'quantitative' && !y.bin) return 'y';
+  if (x?.type === 'quantitative' && !x.bin) return 'x';
   return 'y';
 }
+
+/** The axis holding the categories when the other holds the number; the target of sort. */
+const categoryAxis = (spec: Spec): 'x' | 'y' => (measureAxis(spec) === 'y' ? 'x' : 'y');
 
 function channelFieldValue(channel: ChannelDef | undefined): string {
   if (!channel) return NONE;
@@ -145,7 +169,9 @@ function bindChannel(spec: Spec, channel: string, value: string, schema: ColumnS
   }
   const column = schema.find(c => c.name === value);
   if (!column) return spec;
-  return setPath(spec, `encoding.${channel}`, { field: column.name, type: column.type });
+  // Panels need distinct values to split on, so a number is treated as a set of categories there.
+  const type = channel === 'facet' && column.type === 'quantitative' ? 'ordinal' : column.type;
+  return setPath(spec, `encoding.${channel}`, { field: column.name, type });
 }
 
 type PathDef = { name: string; fieldset: string; render?: string; label: string; path: string };
@@ -228,6 +254,51 @@ const SCALE_TYPES: [string, string][] = [
 // --- The declaration -----------------------------------------------------------------------------
 
 /**
+ * Grouping a number into ranges, offered wherever a numeric column sits on x, y or colour.
+ *
+ * It is offered by what the column is in the data, not by how the spec currently types it, so a
+ * number the model turned into categories can still be grouped. An aggregated channel has no
+ * column values left to group.
+ */
+function binControls(channel: 'x' | 'y' | 'color', label: string, numeric: string[]): Control[] {
+  const at = `_CONTEXT.encoding.${channel}`;
+  const canBin = `${oneOf(`${at}.field`, numeric)} && ${not(`${at}.aggregate`)}`;
+  const path = `encoding.${channel}`;
+  const name = `bin${channel[0].toUpperCase()}${channel.slice(1)}`;
+  return [
+    custom({
+      name,
+      fieldset: 'shape',
+      path: () => `${path}.bin`,
+      render: canBin,
+      field: { type: 'switch', label: `Group ${label} into ranges` },
+      read: spec => !!spec.encoding[channel]?.bin,
+      write: (spec, value) => {
+        if (!value) return setPath(spec, `${path}.bin`, undefined);
+        // Ranges need a number, and a binned channel has no continuous scale type or sort of its own.
+        let next = setPath(spec, `${path}.type`, 'quantitative');
+        next = setPath(next, `${path}.scale.type`, undefined);
+        next = setPath(next, `${path}.sort`, undefined);
+        return setPath(next, `${path}.bin`, true);
+      },
+    }),
+    custom({
+      name: `${name}Step`,
+      fieldset: 'shape',
+      path: () => `${path}.bin.step`,
+      render: `${canBin} && ${at}.bin`,
+      field: { type: 'number', label: `${label[0].toUpperCase()}${label.slice(1)} range size`, placeHolderText: 'auto', minValue: 0 },
+      read: spec => {
+        const bin = spec.encoding[channel]?.bin;
+        return (typeof bin === 'object' && bin !== null && bin.step) || null;
+      },
+      write: (spec, value) =>
+        setPath(spec, `${path}.bin`, typeof value === 'number' && value > 0 ? { step: value } : true),
+    }),
+  ];
+}
+
+/**
  * Every chart control the runtime knows. Which ones are visible is decided by the conditions
  * alone, so the panel reshapes itself as the spec changes, whoever changed it.
  *
@@ -235,6 +306,12 @@ const SCALE_TYPES: [string, string][] = [
  * type. What the dropdowns list comes from the `columns` data source, not from here.
  */
 export function buildControls(schema: ColumnSchema[]): Control[] {
+  const numeric = schema.filter(column => column.type === 'quantitative').map(column => column.name);
+  const dates = schema.filter(column => column.type === 'temporal').map(column => column.name);
+  /** A date column on one axis and a number on the other, however the spec types the date. */
+  const dateCategory =
+    `(${oneOf(`${X}.field`, dates)} && ${isQuantitative(Y)} && ${not(`${Y}.bin`)})` +
+    ` || (${oneOf(`${Y}.field`, dates)} && ${isQuantitative(X)} && ${not(`${X}.bin`)})`;
   return [
     // Chart: always present.
     declared({
@@ -284,6 +361,44 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       read: spec => channelFieldValue(spec.encoding.color),
       write: (spec, value) => bindChannel(spec, 'color', String(value), schema),
     }),
+    custom({
+      name: 'sizeField',
+      fieldset: 'chart',
+      path: () => 'encoding.size.field',
+      render: CONDITIONS.pointLike,
+      // Binding point size to a number makes a bubble chart.
+      field: {
+        type: 'select',
+        label: 'Size by',
+        dataBindings: columnOptions([{ value: NONE, label: 'None' }]),
+      },
+      read: spec => channelFieldValue(spec.encoding.size),
+      write: (spec, value) => bindChannel(spec, 'size', String(value), schema),
+    }),
+    custom({
+      name: 'facetField',
+      fieldset: 'chart',
+      path: () => 'encoding.facet.field',
+      // One small chart per value of the column, sharing axes.
+      field: {
+        type: 'select',
+        label: 'Panels by',
+        dataBindings: columnOptions([{ value: NONE, label: 'None' }]),
+      },
+      read: spec => channelFieldValue(spec.encoding.facet),
+      write: (spec, value) => bindChannel(spec, 'facet', String(value), schema),
+    }),
+    pathSlider({
+      name: 'facetColumns',
+      fieldset: 'chart',
+      label: 'Panels per row',
+      path: 'encoding.facet.columns',
+      min: 1,
+      max: 6,
+      step: 1,
+      fallback: DEFAULT_FACET_COLUMNS,
+      render: CONDITIONS.faceted,
+    }),
 
     // Data shaping: depends on what the axes hold.
     custom({
@@ -313,7 +428,8 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       fieldset: 'shape',
       label: 'Time granularity',
       path: 'encoding.x.timeUnit',
-      render: CONDITIONS.xTemporal,
+      // By the column, not the spec's type: a date sorted by value is typed as ordered categories.
+      render: `${CONDITIONS.xTemporal} || ${oneOf(`${X}.field`, dates)}`,
       fallback: NONE,
       choices: [
         [NONE, 'Exact date'],
@@ -326,31 +442,90 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       ],
     }),
     custom({
-      name: 'binX',
+      name: 'sort',
       fieldset: 'shape',
-      path: () => 'encoding.x.bin',
-      render: CONDITIONS.xQuantitative,
-      field: { type: 'switch', label: 'Bin X' },
-      read: spec => !!spec.encoding.x?.bin,
+      path: spec => `encoding.${categoryAxis(spec)}.sort`,
+      render: `(${CONDITIONS.canSort}) && ${not(dateCategory)}`,
+      field: {
+        type: 'select',
+        label: 'Sort',
+        options: options([
+          [NONE, 'Default order'],
+          ['value-desc', 'Largest first'],
+          ['value-asc', 'Smallest first'],
+          ['name-desc', 'Name, Z to A'],
+        ]),
+      },
+      // Vega-Lite orders a category axis by the other axis with "x" / "-x" (or "y" / "-y").
+      read: spec => {
+        const sort = spec.encoding[categoryAxis(spec)]?.sort;
+        const measure = measureAxis(spec);
+        if (sort === `-${measure}`) return 'value-desc';
+        if (sort === measure) return 'value-asc';
+        if (sort === 'descending') return 'name-desc';
+        return NONE;
+      },
       write: (spec, value) => {
-        // A binned axis has no continuous scale type of its own.
-        const cleared = value ? setPath(spec, 'encoding.x.scale.type', undefined) : spec;
-        return setPath(cleared, 'encoding.x.bin', value ? true : undefined);
+        const measure = measureAxis(spec);
+        const sort =
+          value === 'value-desc'
+            ? `-${measure}`
+            : value === 'value-asc'
+              ? measure
+              : value === 'name-desc'
+                ? 'descending'
+                : undefined;
+        return setPath(spec, `encoding.${categoryAxis(spec)}.sort`, sort);
       },
     }),
     custom({
-      name: 'binStep',
-      fieldset: 'shape',
-      path: () => 'encoding.x.bin.step',
-      render: CONDITIONS.xBinned,
-      field: { type: 'number', label: 'Bin step', placeHolderText: 'auto', minValue: 0 },
+      name: 'tooltip',
+      fieldset: 'tooltip',
+      path: () => 'mark.tooltip',
+      field: {
+        type: 'select',
+        label: 'Show on hover',
+        options: options([
+          ['encoding', 'Values on the chart'],
+          ['data', 'All columns'],
+          ['off', 'Nothing'],
+        ]),
+      },
+      // The app shows the charted values by default, so that choice is stored as no key at all.
       read: spec => {
-        const bin = spec.encoding.x?.bin;
-        return (typeof bin === 'object' && bin.step) || null;
+        const tooltip = spec.mark.tooltip;
+        if (tooltip === false || tooltip === null) return 'off';
+        if (typeof tooltip === 'object' && (tooltip as { content?: string }).content === 'data') return 'data';
+        return 'encoding';
       },
       write: (spec, value) =>
-        setPath(spec, 'encoding.x.bin', typeof value === 'number' && value > 0 ? { step: value } : true),
+        setPath(spec, 'mark.tooltip', value === 'off' ? false : value === 'data' ? { content: 'data' } : undefined),
     }),
+    custom({
+      name: 'sortDate',
+      fieldset: 'shape',
+      path: spec => `encoding.${categoryAxis(spec)}.sort`,
+      render: dateCategory,
+      // Dates have one meaningful order, so the only choice is which end comes first.
+      field: {
+        type: 'select',
+        label: 'Sort',
+        options: options([
+          [NONE, 'Oldest first'],
+          ['newest', 'Newest first'],
+        ]),
+      },
+      read: spec => (spec.encoding[categoryAxis(spec)]?.sort === 'descending' ? 'newest' : NONE),
+      write: (spec, value) => {
+        const axis = categoryAxis(spec);
+        // Also puts a date the model typed as categories back on a time axis.
+        const typed = setPath(spec, `encoding.${axis}.type`, 'temporal');
+        return setPath(typed, `encoding.${axis}.sort`, value === 'newest' ? 'descending' : undefined);
+      },
+    }),
+    ...binControls('x', 'X', numeric),
+    ...binControls('y', 'Y', numeric),
+    ...binControls('color', 'colour', numeric),
     custom({
       name: 'stack',
       fieldset: 'shape',
@@ -399,7 +574,8 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       max: 300,
       step: 10,
       fallback: 30,
-      render: CONDITIONS.pointLike,
+      // With size bound to a column, the data sets each point's size.
+      render: CONDITIONS.sizeUnbound,
     }),
     pathSwitch({
       name: 'filled',
@@ -444,6 +620,20 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       fallback: 'linear',
       choices: SCALE_TYPES,
     }),
+    pathSelect({
+      name: 'xAxisPosition',
+      fieldset: 'axes',
+      label: 'X axis position',
+      path: 'encoding.x.axis.orient',
+      render: CONDITIONS.hasX,
+      fallback: NONE,
+      // Automatic is the bottom, except on a tall scrolling chart, where the top is in view first.
+      choices: [
+        [NONE, 'Automatic'],
+        ['bottom', 'Bottom'],
+        ['top', 'Top'],
+      ],
+    }),
     pathText({ name: 'yTitle', fieldset: 'axes', label: 'Y axis label', path: 'encoding.y.title', placeholder: 'from field' }),
     pathSelect({
       name: 'yScale',
@@ -454,6 +644,18 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       render: CONDITIONS.yQuantitative,
       fallback: 'linear',
       choices: SCALE_TYPES,
+    }),
+    pathSelect({
+      name: 'yAxisPosition',
+      fieldset: 'axes',
+      label: 'Y axis position',
+      path: 'encoding.y.axis.orient',
+      render: CONDITIONS.hasY,
+      fallback: 'left',
+      choices: [
+        ['left', 'Left'],
+        ['right', 'Right'],
+      ],
     }),
     pathNumber({
       name: 'yMin',
@@ -511,7 +713,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       name: 'legend',
       fieldset: 'look',
       path: () => 'config.legend',
-      render: CONDITIONS.colorBound,
+      render: CONDITIONS.hasLegend,
       field: {
         type: 'select',
         label: 'Legend',
@@ -520,6 +722,11 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
           ['bottom', 'Bottom'],
           ['top', 'Top'],
           ['left', 'Left'],
+          // The corner positions sit inside the plot, which leaves the chart its full width.
+          ['top-left', 'Inside, top left'],
+          ['top-right', 'Inside, top right'],
+          ['bottom-left', 'Inside, bottom left'],
+          ['bottom-right', 'Inside, bottom right'],
           ['hidden', 'Hidden'],
         ]),
       },
@@ -549,4 +756,39 @@ export function editedControlPaths(controls: Control[], before: Spec, after: Spe
   const afterJson = JSON.stringify(after);
   const cause = changed.find(c => JSON.stringify(c.write(before, c.read(after))) === afterJson);
   return (cause ? [cause] : changed).map(c => c.path(after));
+}
+
+/** Paths of every control that reads differently between two specs. Used to mark what the model changed. */
+export function changedControlPaths(controls: Control[], before: Spec, after: Spec): string[] {
+  return controls.filter(c => differs(c.read(before), c.read(after))).map(c => c.path(after));
+}
+
+const SUMMARISING_MARKS = ['bar', 'line', 'area'];
+const isDiscreteAxis = (channel: ChannelDef | undefined) =>
+  !!channel && (!!channel.bin || ['nominal', 'ordinal', 'temporal'].includes(channel.type ?? ''));
+
+/**
+ * Give a bar, line or area chart a Sum when a hand edit leaves its number without an aggregate.
+ *
+ * Without one, Vega-Lite stacks or overdraws every row that shares a category, which looks like a
+ * sum but reads as "None" in the Aggregate control. Sum says what is being drawn.
+ *
+ * It applies only at the moment the chart takes that shape: on switching to one of these marks, or
+ * on putting a different column on either axis. Choosing "None" afterwards is respected.
+ */
+export function withDefaultAggregate(before: Spec, after: Spec): Spec {
+  if (!SUMMARISING_MARKS.includes(after.mark.type)) return after;
+  const measure = measureAxis(after);
+  const category = measure === 'y' ? 'x' : 'y';
+  const number = after.encoding[measure];
+  if (!number?.field || number.type !== 'quantitative' || number.aggregate || number.bin) return after;
+  if (!isDiscreteAxis(after.encoding[category])) return after;
+
+  const reshaped =
+    before.mark.type !== after.mark.type ||
+    before.encoding.x?.field !== after.encoding.x?.field ||
+    before.encoding.y?.field !== after.encoding.y?.field ||
+    !!before.encoding.x?.bin !== !!after.encoding.x?.bin ||
+    !!before.encoding.y?.bin !== !!after.encoding.y?.bin;
+  return reshaped ? setPath(after, `encoding.${measure}.aggregate`, 'sum') : after;
 }

@@ -1,22 +1,78 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import embed, { type Result } from 'vega-embed';
-import type { Row } from '../data/schema';
-import { toRenderSpec, type Spec } from '../spec/spec';
+import type { ColumnSchema, Row } from '../data/schema';
+import { chartSizing, toRenderSpec, type Box, type Spec } from '../spec/spec';
+import { syncStickyAxes } from './stickyAxis';
 
 /** The chart is nothing more than vegaEmbed(spec). Render errors are shown, never thrown. */
-export function ChartView({ spec, rows }: { spec: Spec; rows: Row[] }) {
+export function ChartView({
+  spec,
+  rows,
+  schema,
+  busy,
+  fit = false,
+  onScrollsChange,
+}: {
+  spec: Spec;
+  rows: Row[];
+  schema: ColumnSchema[];
+  busy?: string | null;
+  /** Squeeze the chart into the frame even when it has more categories than fit. */
+  fit?: boolean;
+  /** Told whether the chart, left to itself, is larger than its frame. */
+  onScrollsChange?: (scrolls: boolean) => void;
+}) {
+  const frame = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
+  const pinTop = useRef<HTMLDivElement>(null);
+  const pinBottom = useRef<HTMLDivElement>(null);
+  const pinLeft = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [box, setBox] = useState<Box | null>(null);
+
+  // Measure the frame, which the page layout sizes, never the chart, which may be far larger.
+  useEffect(() => {
+    const element = frame.current!;
+    const observer = new ResizeObserver(() => {
+      setBox({ width: element.clientWidth, height: element.clientHeight });
+      // Vega-Lite re-measures a container-sized chart only when the window resizes, so tell it
+      // when the chart area changes for any other reason, such as the spec panel opening.
+      window.dispatchEvent(new Event('resize'));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const sizing = useMemo(() => (box ? chartSizing(spec, schema, box, fit) : null), [spec, schema, box, fit]);
+  // Whether the chart would outgrow the frame if it were not being fitted.
+  const natural = useMemo(() => (box ? chartSizing(spec, schema, box) : null), [spec, schema, box]);
+  const wouldScroll = natural !== null && !(natural.fillsWidth && natural.fillsHeight);
+  useEffect(() => onScrollsChange?.(wouldScroll), [onScrollsChange, wouldScroll]);
+  // A chart that fills its box resizes itself; only a change in the sizing decision redraws it.
+  const sizingKey = sizing && JSON.stringify(sizing);
 
   useEffect(() => {
+    if (!sizing) return;
     let cancelled = false;
     let result: Result | undefined;
-    embed(host.current!, toRenderSpec(spec, rows) as never, { actions: false, renderer: 'svg' })
+    embed(host.current!, toRenderSpec(spec, rows, sizing) as never, { actions: false, renderer: 'svg' })
       .then(r => {
         if (cancelled) r.finalize();
         else {
           result = r;
           setError(null);
+          const pin = () =>
+            syncStickyAxes(
+              host.current!,
+              { top: pinTop.current, bottom: pinBottom.current, left: pinLeft.current },
+              // Panels each carry their own axes; there is no single axis to pin.
+              spec.encoding.facet?.field
+                ? { vertical: false, horizontal: false }
+                : { vertical: !sizing.fillsHeight, horizontal: !sizing.fillsWidth }
+            );
+          pin();
+          // A chart that fills the frame's width redraws itself when the frame changes; follow it.
+          r.view.addResizeListener(pin);
         }
       })
       .catch((e: unknown) => {
@@ -26,25 +82,51 @@ export function ChartView({ spec, rows }: { spec: Spec; rows: Row[] }) {
       cancelled = true;
       result?.finalize();
     };
-  }, [spec, rows]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spec, rows, sizingKey]);
 
-  // Vega-Lite re-measures its container only when the window resizes, so tell it when the chart
-  // area changes size for any other reason, such as the spec panel opening.
-  useEffect(() => {
-    const observer = new ResizeObserver(() => window.dispatchEvent(new Event('resize')));
-    observer.observe(host.current!);
-    return () => observer.disconnect();
-  }, []);
+  const scrolls = sizing !== null && !(sizing.fillsWidth && sizing.fillsHeight);
 
   return (
-    <div className="flex min-h-[320px] flex-1 flex-col rounded-[10px] border border-border bg-card px-3 pt-3.5 pb-2">
+    <div className="relative flex min-h-[320px] flex-1 flex-col rounded-xl border border-border bg-card px-3 pt-3.5 pb-2 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_-8px_rgba(15,23,42,0.08)]">
+      {busy && (
+        // Covers the chart while the model is working on it, so a half-finished state is never shown.
+        <div
+          role="status"
+          data-testid="chart-busy"
+          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-xl bg-card/80 text-[13px] text-muted-foreground"
+        >
+          <span aria-hidden="true" className="size-6 animate-spin rounded-full border-2 border-border border-t-primary" />
+          {busy}
+        </div>
+      )}
       {error && (
         <div role="alert" className="mb-2 rounded-md bg-red-50 px-3 py-2 font-mono text-xs text-red-700">
           Vega-Lite could not render this spec: {error}
         </div>
       )}
-      {/* The chart fills whatever height the column gives it. */}
-      <div ref={host} data-testid="chart" className="min-h-0 w-full flex-1" />
+      {/* The frame takes whatever the column gives it; a chart larger than the frame scrolls inside it. */}
+      <div ref={frame} className="relative min-h-0 flex-1">
+        <div
+          data-testid="chart-scroll"
+          data-scrolls={scrolls || undefined}
+          tabIndex={scrolls ? 0 : undefined}
+          className={`absolute inset-0 ${scrolls ? 'overflow-auto' : 'overflow-hidden'}`}
+        >
+          {/* Zero-size anchors that stay at the edges of the scroll area and carry the pinned axes. */}
+          <div ref={pinTop} data-testid="pin-top" className="sticky top-0 left-0 z-[2] h-0" />
+          <div ref={pinLeft} data-testid="pin-left" className="sticky top-0 left-0 z-[1] h-0 w-0" />
+          <div
+            ref={host}
+            data-testid="chart"
+            className={[
+              sizing?.fillsWidth === false ? 'w-max' : 'w-full',
+              sizing?.fillsHeight === false ? '' : 'h-full',
+            ].join(' ')}
+          />
+          <div ref={pinBottom} data-testid="pin-bottom" className="sticky bottom-0 left-0 z-[2] h-0" />
+        </div>
+      </div>
     </div>
   );
 }

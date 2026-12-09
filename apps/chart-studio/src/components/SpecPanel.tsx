@@ -25,7 +25,7 @@ export function SpecPanel({ spec }: { spec: Spec }) {
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <pre data-testid="spec" className="m-0 min-h-0 flex-1 overflow-auto font-mono text-[11px] leading-[1.6] text-[#44403C]">
+      <pre data-testid="spec" className="m-0 min-h-0 flex-1 overflow-auto font-mono text-[11px] leading-[1.6] text-[var(--strong)]">
         {json}
       </pre>
     </div>

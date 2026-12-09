@@ -6,7 +6,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../components/ui/select';
-import { getFieldId } from '@mito-forms/core';
+import { getFieldId, useOptionIcon } from '@mito-forms/core';
 import type { FormInputFieldProps, InputOption } from '@mito-forms/core';
 import { cn } from '../lib/utils';
 
@@ -20,6 +20,11 @@ export const Selector: React.FunctionComponent<FormInputFieldProps> = ({
 }) => {
   const inputId = getFieldId(config, fieldIndex);
   const selectOptions = options as InputOption[] | string[] | undefined;
+  const iconFor = useOptionIcon();
+  // When any option has an icon, the others get an empty slot so the labels stay aligned.
+  const hasIcons = !!selectOptions?.some(
+    (option) => typeof option !== 'string' && iconFor(option.icon)
+  );
 
   return (
     <Select
@@ -49,7 +54,14 @@ export const Selector: React.FunctionComponent<FormInputFieldProps> = ({
                 value={`${option.value}`}
                 disabled={option.disabled}
               >
-                {option.label}
+                {hasIcons ? (
+                  <span className="flex items-center gap-2">
+                    <OptionIcon icon={iconFor(option.icon)} />
+                    {option.label}
+                  </span>
+                ) : (
+                  option.label
+                )}
               </SelectItem>
             );
           }
@@ -58,5 +70,14 @@ export const Selector: React.FunctionComponent<FormInputFieldProps> = ({
     </Select>
   );
 };
+
+const OptionIcon: React.FunctionComponent<{
+  icon: React.FunctionComponent<{ className?: string }> | undefined;
+}> = ({ icon: Icon }) =>
+  Icon ? (
+    <Icon className="size-3.5 flex-none" />
+  ) : (
+    <span className="size-3.5 flex-none" aria-hidden="true" />
+  );
 
 Selector.displayName = 'Selector';

@@ -43,6 +43,8 @@ export function buildDeclaration(controls: Control[]): EditorMetadata<Spec> {
       fields: members.map(control => ({
         ...control.field,
         name: control.name,
+        // Lets the field decorator tell which control it is drawing.
+        customProps: { control: control.name },
         ...(control.declared ? {} : { value: (spec: ParamsMap) => control.read(spec as Spec) }),
         render: control.render ? asExpression(control.render) : undefined,
       })),

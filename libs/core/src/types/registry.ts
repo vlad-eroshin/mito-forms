@@ -69,7 +69,15 @@ export interface DecoratorRegistry {
   customDecorators: { [key: string]: React.FunctionComponent };
 }
 
+/** Props every registered icon accepts. Icons are decorative: the option's label carries the meaning. */
+export type IconProps = { className?: string };
+
+/** Icons that options can ask for by name through `InputOption.icon`. */
+export type IconRegistry = { [name: string]: React.FunctionComponent<IconProps> };
+
 export interface ComponentRegistry {
+  /** Optional. Without it, options that name an icon render with their label alone. */
+  icons?: IconRegistry;
   inputFields: InputFieldRegistry;
   utilityComponents: UtilityComponentRegistry;
   decorators?: DecoratorRegistry;

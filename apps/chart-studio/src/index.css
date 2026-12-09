@@ -3,31 +3,51 @@
 @source '../../../libs/shadcn/src';
 
 :root {
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  --radius: 0.45rem;
-  --background: #fafaf9;
-  --foreground: #1c1917;
+  --font-sans: 'Geist', 'Inter', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --radius: 0.55rem;
+  /* Snow and azure: blue-tinted neutrals with a deep azure accent. */
+  --background: #f5f8fc;
+  --foreground: #0b2238;
   --card: #ffffff;
-  --card-foreground: #1c1917;
+  --card-foreground: #0b2238;
   --popover: #ffffff;
-  --popover-foreground: #1c1917;
-  --primary: #2563eb;
+  --popover-foreground: #0b2238;
+  --primary: #0369a1;
   --primary-foreground: #ffffff;
-  --muted: #f5f5f4;
-  --muted-foreground: #78716c;
-  --accent: #f5f5f4;
-  --accent-foreground: #1c1917;
-  --border: #e7e5e4;
-  --input: #e7e5e4;
-  --ring: #2563eb;
-  --faint: #a8a29e;
+  --muted: #eef4fa;
+  --muted-foreground: #5a7187;
+  --accent: #e0f0fb;
+  --accent-foreground: #0c4a6e;
+  --border: #dce6f0;
+  --input: #d2deea;
+  --ring: #0284c7;
+  --faint: #8fa3b8;
   --edited: #f59e0b;
+  /* Secondary text that still has to be read easily. */
+  --strong: #2c4258;
+  /* Side panel header bars. */
+  --panel: #ddeaf8;
+  --panel-border: #c5d8ec;
+  /* The toolbar across the top: white, like the panels. */
+  --bar: #ffffff;
+  --bar-foreground: #0b2238;
+  --bar-muted: #5a7187;
+  --bar-border: #dce6f0;
+  --bar-field: #f5f8fc;
 }
 
 @theme inline {
   --color-faint: var(--faint);
   --color-edited: var(--edited);
+  --color-strong: var(--strong);
+  --color-panel: var(--panel);
+  --color-panel-border: var(--panel-border);
+  --color-bar: var(--bar);
+  --color-bar-foreground: var(--bar-foreground);
+  --color-bar-muted: var(--bar-muted);
+  --color-bar-border: var(--bar-border);
+  --color-bar-field: var(--bar-field);
 }
 
 html,
@@ -42,4 +62,6 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'ss01', 'cv11';
+  letter-spacing: -0.003em;
 }

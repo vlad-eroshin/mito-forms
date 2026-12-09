@@ -55,4 +55,12 @@ describe('shadcn component registry', () => {
     expect(SHADCN_REGISTRY.inputFields.text).not.toBe(CustomText);
     expect(SHADCN_REGISTRY.getFieldsetDecorator('fancyFieldset')).toBe(FieldsetDecorator);
   });
+
+  it('carries the icons an app registers, and none by default', () => {
+    const Hash = () => <svg data-testid="hash" />;
+    const registry = createShadcnComponentRegistry({ icons: { number: Hash } });
+
+    expect(registry.icons?.number).toBe(Hash);
+    expect(SHADCN_REGISTRY.icons).toEqual({});
+  });
 });

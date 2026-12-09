@@ -257,6 +257,11 @@ export type InputField = {
 export type InputOption = {
   label: string;
   value: ParamValue;
+  /**
+   * Name of an icon to draw beside the label, looked up in the component registry's `icons`. A
+   * name the registry does not know is ignored, so the option still renders with its label alone.
+   */
+  icon?: string;
   checked?: boolean;
   disabled?: boolean;
   params?: { [key: string]: ParamValue };

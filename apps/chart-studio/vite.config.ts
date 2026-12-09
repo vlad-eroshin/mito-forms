@@ -1,12 +1,16 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
+import { agentDevPlugin } from './server/devPlugin';
 
 const fromHere = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+export default defineConfig(({ mode }) => {
+  // Every variable from .env.local, not only VITE_ ones: these stay on the server.
+  const env = loadEnv(mode, fromHere('.'), '');
+  return {
+  plugins: [react(), tailwindcss(), agentDevPlugin(env, fromHere('./failure-log.jsonl'))],
   resolve: {
     alias: [
       // Use the libraries' sources, not their published builds, so local changes apply immediately.
@@ -19,4 +23,5 @@ export default defineConfig({
     dedupe: ['react', 'react-dom'],
   },
   server: { port: 5183 },
+  };
 });
