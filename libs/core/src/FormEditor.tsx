@@ -118,7 +118,7 @@ export function FormEditor<T>({
   );
   // Change time out is used for throtling changes - to minimize frequency of how often onChange handler is invoked
   //const [changeTimeout, setChangeTimeout] = useState<NodeJS.Timeout | undefined>(undefined);
-  const changeTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+  const changeTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const isControlled = data !== undefined;
   // In controlled mode: the last value the editor and its owner agreed on.
   const syncedDataRef = useRef<T>(isControlled ? data : initialData);
