@@ -97,7 +97,7 @@ The person keeps adjusting the chart through the controls after you, so build ch
 - encoding.facet: a column with few distinct values, to draw one small panel per value; encoding.facet.columns (1 to 6) sets panels per row. Use facet, not row or column.
 - Aggregation: aggregate on the numeric axis, one of mean, median, sum, min, max, count.
 - Dates on x: timeUnit, one of year, yearquarter, yearmonth, yearweek, month, day.
-- Sorting a category axis by the number on the other axis: sort on the category channel, "-x" or "-y" for largest first, "x" or "y" for smallest first, "descending" for reverse name order.
+- Sorting a category axis by the number on the other axis: sort on the category channel, "-x" or "-y" for largest first, "x" or "y" for smallest first, "descending" for reverse name order. A date axis runs oldest first; "descending" makes it newest first. To order dates by value instead, type the date channel as ordinal (keeping its timeUnit) and use "-y" or "y".
 - Grouping a number into ranges: bin as true or {"step": n} on encoding.x, encoding.y or encoding.color, with the channel's type kept quantitative.
 - Stacking for bar and area with a colour column: stack on the numeric axis, omitted for stacked, "normalize" for 100%, null for overlaid.
 - Axes: axis.orient on x ("bottom" or "top"; leave it out and the app picks, putting it on top of a tall scrolling chart) and on y ("right"), title on x and y, scale.type on a quantitative axis (linear, log, sqrt), scale.domainMin and scale.domainMax on y.

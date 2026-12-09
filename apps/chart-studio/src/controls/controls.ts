@@ -307,6 +307,11 @@ function binControls(channel: 'x' | 'y' | 'color', label: string, numeric: strin
  */
 export function buildControls(schema: ColumnSchema[]): Control[] {
   const numeric = schema.filter(column => column.type === 'quantitative').map(column => column.name);
+  const dates = schema.filter(column => column.type === 'temporal').map(column => column.name);
+  /** A date column on one axis and a number on the other, however the spec types the date. */
+  const dateCategory =
+    `(${oneOf(`${X}.field`, dates)} && ${isQuantitative(Y)} && ${not(`${Y}.bin`)})` +
+    ` || (${oneOf(`${Y}.field`, dates)} && ${isQuantitative(X)} && ${not(`${X}.bin`)})`;
   return [
     // Chart: always present.
     declared({
@@ -423,7 +428,8 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       fieldset: 'shape',
       label: 'Time granularity',
       path: 'encoding.x.timeUnit',
-      render: CONDITIONS.xTemporal,
+      // By the column, not the spec's type: a date sorted by value is typed as ordered categories.
+      render: `${CONDITIONS.xTemporal} || ${oneOf(`${X}.field`, dates)}`,
       fallback: NONE,
       choices: [
         [NONE, 'Exact date'],
@@ -439,7 +445,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       name: 'sort',
       fieldset: 'shape',
       path: spec => `encoding.${categoryAxis(spec)}.sort`,
-      render: CONDITIONS.canSort,
+      render: `(${CONDITIONS.canSort}) && ${not(dateCategory)}`,
       field: {
         type: 'select',
         label: 'Sort',
@@ -494,6 +500,40 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       },
       write: (spec, value) =>
         setPath(spec, 'mark.tooltip', value === 'off' ? false : value === 'data' ? { content: 'data' } : undefined),
+    }),
+    custom({
+      name: 'sortDate',
+      fieldset: 'shape',
+      path: spec => `encoding.${categoryAxis(spec)}.sort`,
+      render: dateCategory,
+      field: {
+        type: 'select',
+        label: 'Sort',
+        options: options([
+          [NONE, 'Oldest first'],
+          ['name-desc', 'Newest first'],
+          ['value-desc', 'Largest value first'],
+          ['value-asc', 'Smallest value first'],
+        ]),
+      },
+      read: spec => {
+        const sort = spec.encoding[categoryAxis(spec)]?.sort;
+        const measure = measureAxis(spec);
+        if (sort === `-${measure}`) return 'value-desc';
+        if (sort === measure) return 'value-asc';
+        if (sort === 'descending') return 'name-desc';
+        return NONE;
+      },
+      // A time axis is continuous and can only run forwards or backwards. Ordering the dates by
+      // value needs them as separate bands, which is what the ordinal type gives.
+      write: (spec, value) => {
+        const axis = categoryAxis(spec);
+        const measure = measureAxis(spec);
+        const byValue = value === 'value-desc' || value === 'value-asc';
+        const sort = value === 'value-desc' ? `-${measure}` : value === 'value-asc' ? measure : value === 'name-desc' ? 'descending' : undefined;
+        const typed = setPath(spec, `encoding.${axis}.type`, byValue ? 'ordinal' : 'temporal');
+        return setPath(typed, `encoding.${axis}.sort`, sort);
+      },
     }),
     ...binControls('x', 'X', numeric),
     ...binControls('y', 'Y', numeric),
