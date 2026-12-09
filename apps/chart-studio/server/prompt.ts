@@ -84,7 +84,7 @@ Judge every chart, including one you were handed, by whether a person can read a
 - Count the series. Colour on a bar, line or area splits it into one series per distinct value, so colour by a column with at most about ten values. A number on colour belongs on points, as a gradient; on other marks bin it or use a category. Panels (facet) need a column with at most about a dozen values.
 - Count the positions. A discrete axis works with up to a few hundred values; a line or area needs enough x positions to show a shape (a handful of categories is a bar chart).
 - Prefer the chart the columns suggest: number against number is a scatter; a number over a date is a line; a number by category is a bar sorted by value; the spread of one number is a bar over that number binned with a count; a part-to-whole over time is a stacked area.
-- When the columns in use cannot make a good chart of the mark you must keep, bring in the column that can (usually the dataset's date for a line or area, or a low-cardinality category for bars or colour), keep as many of the current columns as still fit, and say what you swapped and why. A sound chart with one new column beats an unreadable one with the old ones.
+- Outside a mark switch, when the columns in use cannot make a good chart of the mark you must keep, bring in the column that can (usually the dataset's date for a line or area, or a low-cardinality category for bars or colour), keep as many of the current columns as still fit, and say what you swapped and why. A sound chart with one new column beats an unreadable one with the old ones.
 - If the mark itself is the wrong choice for what the person seems to want, still do the best version of it, then name the mark that would show it better in one sentence.
 - Keep the title and axis titles true to what is drawn; a title naming columns no longer on the chart is a bug.
 
@@ -136,7 +136,11 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
     ask = [
       `The person just switched the mark from ${from} to ${to} using the controls. The spec above already has the new mark; everything else is still laid out for ${from}.`,
       '',
-      `Decide whether the chart still makes sense as ${to}. If it does, reply with one short sentence saying so and do not call set_chart. If it does not, call set_chart with the layout that best shows, as ${to}, what the chart was showing before: which column belongs on which channel, whether to aggregate, bin or stack, and which settings no longer apply. Start from the columns already in use, and follow "Choosing a chart that reads well": if they cannot make a readable chart of this mark, swap in the column that can.`,
+      `Choose the best ${to} chart this dataset can make. You are free to pick the columns: look at every column in the summary, not only the ones on the chart, and choose the combination for x, y, colour (and size or panels if they help) that suits a ${to} mark best, following "Choosing a chart that reads well". Then set whatever that combination needs: aggregate, ranges, time unit, sort, stacking, titles, and drop settings left over from ${from}.`,
+      '',
+      `Use the current chart as a hint of what the person is interested in, not as a constraint. Keep a column that is on the chart now when it fits the best ${to} chart equally well, so the subject stays recognisable; replace it when another column makes a clearly better ${to} chart. In the summary, say which columns you chose and why in a sentence or two.`,
+      '',
+      `If the chart as it stands is already the best ${to} chart, reply with one short sentence saying so and do not call set_chart.`,
       '',
       `Keep mark.type as ${to}; that is the choice they just made and the app will not let it change. You may move or drop other hand-edited values when the new mark needs it, as long as you list each one in overrides.`,
     ].join('\n');
