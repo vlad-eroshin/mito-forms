@@ -83,6 +83,36 @@ Controls that map cleanly to a spec path are emitted as plain declared fields wi
 
 **The server function is a plain `Request -> Response` handler** with no state. It runs as Vite middleware in development and unchanged on any serverless host. It owns the prompt, the tool schema, the model choice and the key.
 
+## The flow
+
+How the control panel is generated, how a value you set reaches the chart, and where the agent comes in:
+
+```mermaid
+flowchart TD
+    rows[("Dataset rows")] --> schema["Column schema<br/>deriveSchema"]
+    schema --> controls["Control list<br/>buildControls"]
+    controls --> decl["Mito Forms declaration<br/>buildDeclaration"]
+
+    spec{{"Vega-Lite spec<br/>the single source of truth"}}
+
+    decl --> editor["FormEditor<br/>the control panel"]
+    schema -. "column options" .-> editor
+    spec -- "field values and<br/>render conditions" --> editor
+    editor -- "you move a control:<br/>dataPath write or reducer" --> edit["handleEdit<br/>records the edited path"]
+    edit --> spec
+
+    spec --> chart["Chart<br/>vegaEmbed"]
+    rows --> chart
+
+    you(["You type a request"]) --> turn["Agent turn"]
+    edit -. "mark switched" .-> turn
+    spec -- "current spec and<br/>hand-edited paths" --> turn
+    schema -- "column summary,<br/>never the rows" --> turn
+    turn -- "validated spec,<br/>hand edits enforced" --> spec
+```
+
+The declaration is built once per dataset, from the column schema. After that nothing regenerates it: every change, yours or the model's, lands in the spec, and the panel re-reads its values and re-evaluates its conditions from there.
+
 ## The agent contract
 
 One tool, `set_chart`, taking a complete spec, a one-line summary for the user, and a list of declared overrides. The model receives a summary of each column (type, distinct count, range, missing count and five sample values) — never the rows — plus the current spec, the paths you have edited by hand, and a condensed log of earlier turns. Only the current spec travels, so a long conversation does not grow the request.
@@ -104,6 +134,36 @@ Some paths are locked even against a declared override — the choice you made i
 ### Validation and repair
 
 Model output is normalised (runtime keys dropped, `mark` coerced to object form), then checked in stages before it touches the view: single-view with no filter transforms, every encoded field a real column, valid against the Vega-Lite schema, compiles, and draws at least one mark for the dataset. On failure the errors go back to the model once, for one repair attempt. If the repair fails too, the chart is left exactly as it was.
+
+One turn, end to end:
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant F as Agent function
+    participant M as Model
+
+    B->>F: column summary, current spec, edited paths, turn log, request
+    F->>M: prompt and the set_chart tool
+    M-->>F: set_chart(spec, summary, overrides)
+    F-->>B: proposed spec
+    Note over B: validate
+
+    opt spec rejected
+        B->>F: the same request, plus the rejected spec and its errors
+        F->>M: one repair attempt
+        M-->>F: set_chart(spec, summary, overrides)
+        F-->>B: repaired spec
+        Note over B: validate again
+    end
+
+    alt spec is valid
+        Note over B: enforce hand edits, undo undeclared changes
+        Note over B: spec applied, chart and controls re-read it
+    else still invalid
+        Note over B: chart left as it was, failure logged
+    end
+```
 
 ## The failure log
 
