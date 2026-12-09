@@ -25,6 +25,8 @@ export { StaticText } from './inputs/StaticText';
 export { ButtonSelector } from './inputs/ButtonSelector';
 export { CheckList } from './inputs/CheckList';
 export { SwitchList } from './inputs/SwitchList';
+export { NumberField } from './inputs/NumberField';
+export { SliderField } from './inputs/SliderField';
 
 // Export decorators
 export { FieldDecorator, HorizontalFieldDecorator } from './decorators/FieldDecorator';
@@ -43,6 +45,7 @@ export * from './components/ui/checkbox';
 export * from './components/ui/select';
 export * from './components/ui/progress';
 export * from './components/ui/switch';
+export * from './components/ui/slider';
 export * from './components/ui/tabs';
 export * from './components/ui/radio-group';
 

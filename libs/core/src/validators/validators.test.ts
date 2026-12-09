@@ -61,4 +61,12 @@ describe('validator tests', () => {
     expect(validatorFunction('abcdef')).toBe(false);
     expect(validatorFunction('vlad')).toBe(true);
   });
+
+  it('required validator accepts 0 from number and slider fields', () => {
+    const validatorFunction = getValidatorFunction('required') as (v: unknown) => unknown;
+    expect(validatorFunction(0)).toBe(true);
+    expect(validatorFunction(12.5)).toBe(true);
+    expect(validatorFunction(null)).toEqual([expect.anything()]);
+    expect(validatorFunction('')).toEqual([expect.anything()]);
+  });
 });

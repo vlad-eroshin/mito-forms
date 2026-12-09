@@ -48,6 +48,23 @@ export const TestInputFieldsConfigsMap: { [key in InputFieldType]: InputField | 
     label: 'File Upload',
     type: 'fileUpload',
   },
+  number: {
+    name: 'numberInput',
+    type: 'number',
+    label: 'Number',
+    minValue: 0,
+    maxValue: 500,
+    placeHolderText: '0 to 500',
+  },
+  slider: {
+    name: 'sliderInput',
+    type: 'slider',
+    label: 'Slider',
+    minValue: 0,
+    maxValue: 1,
+    step: 0.05,
+    default: 0.5,
+  },
   buttonSelector: {
     name: 'buttonSelector',
     type: 'buttonSelector',

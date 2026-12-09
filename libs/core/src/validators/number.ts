@@ -30,6 +30,9 @@ export const validateRequiredField = (
 ): boolean | string[] => {
   if (typeof value === 'boolean') {
     return true;
+  } else if (typeof value === 'number') {
+    // 0 is a real value for number and slider fields.
+    return Number.isNaN(value) ? [errorMessage || 'This field is required'] : true;
   } else if (!value) {
     return [errorMessage || 'This field is required'];
   }

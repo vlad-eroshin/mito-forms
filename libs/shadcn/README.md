@@ -89,6 +89,8 @@ React 18 or later is a peer dependency.
 - `ButtonSelector` - Button group selector
 - `CheckList` - Checkbox group
 - `SwitchList` - Switch group
+- `NumberField` - Numeric input (`type: 'number'`); reports a number, honours `minValue` / `maxValue`
+- `SliderField` - Single-value slider (`type: 'slider'`) with `minValue`, `maxValue` and `step`
 
 ### Utility Components
 - `AddRowButton` - Add row button for lists

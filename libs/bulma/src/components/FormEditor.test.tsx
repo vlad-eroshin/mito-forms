@@ -1,9 +1,10 @@
-import { ComponentRegistry, FormEditor } from '@mito-forms/core';
+import { FormEditor } from '@mito-forms/core';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import '@testing-library/jest-dom';
 
 import { editorWithConditions } from '../__metadata__/editorWithConditions';
+import { BULMA_REGISTRY } from '../index';
 
 describe('Config Editor Tests', () => {
   it('test basic editor', async () => {
@@ -14,7 +15,7 @@ describe('Config Editor Tests', () => {
         initialData={{}}
         editorMetadata={editorWithConditions}
         onChange={mockChangeHandler}
-        componentRegistry={{} as ComponentRegistry}
+        componentRegistry={BULMA_REGISTRY}
       />
     );
 

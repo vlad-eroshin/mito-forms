@@ -15,6 +15,7 @@ import type {
   UtilityComponentRegistry,
 } from '../../types';
 import { MockTabsetComponent } from './mockTabsetComponent';
+import { getFieldId } from '../fieldUtils';
 
 export const createMockComponentRegistry = (): ComponentRegistry => {
   // Mock field decorator component
@@ -71,7 +72,7 @@ export const createMockComponentRegistry = (): ComponentRegistry => {
     text: (props: FormInputFieldProps) => (
       <input
         type="text"
-        id={props.config.name}
+        id={getFieldId(props.config, props.fieldIndex)}
         value={(props.value as string) || ''}
         onChange={e => props.onChange({ [props.config.name]: e.target.value })}
       />
@@ -79,14 +80,14 @@ export const createMockComponentRegistry = (): ComponentRegistry => {
     fileUpload: (props: FormInputFieldProps) => (
       <input
         type="file"
-        id={props.config.name}
+        id={getFieldId(props.config, props.fieldIndex)}
         onChange={e => props.onChange({ [props.config.name]: e.target.files?.[0] })}
       />
     ),
     checkbox: (props: FormInputFieldProps) => (
       <input
         type="checkbox"
-        id={props.config.name}
+        id={getFieldId(props.config, props.fieldIndex)}
         checked={props.value as boolean}
         onChange={e => props.onChange({ [props.config.name]: e.target.checked })}
       />
@@ -94,7 +95,7 @@ export const createMockComponentRegistry = (): ComponentRegistry => {
     checkList: (props: FormInputFieldProps) => <div>CheckList</div>,
     select: (props: FormInputFieldProps) => (
       <select
-        id={props.config.name}
+        id={getFieldId(props.config, props.fieldIndex)}
         value={props.value as string}
         onChange={e => props.onChange({ [props.config.name]: e.target.value })}
       >
@@ -108,7 +109,7 @@ export const createMockComponentRegistry = (): ComponentRegistry => {
     radio: (props: FormInputFieldProps) => (
       <input
         type="radio"
-        id={props.config.name}
+        id={getFieldId(props.config, props.fieldIndex)}
         checked={props.value as boolean}
         onChange={e => props.onChange({ [props.config.name]: e.target.checked })}
       />
@@ -116,7 +117,7 @@ export const createMockComponentRegistry = (): ComponentRegistry => {
     switch: (props: FormInputFieldProps) => (
       <input
         type="checkbox"
-        id={props.config.name}
+        id={getFieldId(props.config, props.fieldIndex)}
         checked={props.value as boolean}
         onChange={e => props.onChange({ [props.config.name]: e.target.checked })}
       />
@@ -125,7 +126,7 @@ export const createMockComponentRegistry = (): ComponentRegistry => {
     staticText: (props: FormInputFieldProps) => <div>Static Text</div>,
     textbox: (props: FormInputFieldProps) => (
       <textarea
-        id={props.config.name}
+        id={getFieldId(props.config, props.fieldIndex)}
         value={props.value as string}
         onChange={e => props.onChange({ [props.config.name]: e.target.value })}
       />
@@ -133,13 +134,33 @@ export const createMockComponentRegistry = (): ComponentRegistry => {
     password: (props: FormInputFieldProps) => (
       <input
         type="password"
-        id={props.config.name}
+        id={getFieldId(props.config, props.fieldIndex)}
         value={props.value as string}
         onChange={e => props.onChange({ [props.config.name]: e.target.value })}
       />
     ),
     progress: (props: FormInputFieldProps) => <div>Progress</div>,
     buttonSelector: (props: FormInputFieldProps) => <div>Button Selector</div>,
+    number: (props: FormInputFieldProps) => (
+      <input
+        type="number"
+        id={getFieldId(props.config, props.fieldIndex)}
+        value={(props.value as number) ?? ''}
+        onChange={e =>
+          props.onChange({
+            [props.config.name]: e.target.value === '' ? null : Number(e.target.value),
+          })
+        }
+      />
+    ),
+    slider: (props: FormInputFieldProps) => (
+      <input
+        type="range"
+        id={getFieldId(props.config, props.fieldIndex)}
+        value={(props.value as number) ?? 0}
+        onChange={e => props.onChange({ [props.config.name]: Number(e.target.value) })}
+      />
+    ),
   };
 
   return {

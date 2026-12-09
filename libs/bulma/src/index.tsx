@@ -35,6 +35,8 @@ import { SwitchField } from './inputs/SwitchField';
 import { SwitchList } from './inputs/SwitchList';
 import { TextArea } from './inputs/TextArea';
 import { TextField } from './inputs/TextField';
+import { NumberField } from './inputs/NumberField';
+import { SliderField } from './inputs/SliderField';
 
 const BULMA_INPUTS: InputFieldRegistry = {
   progress: ProgressBar,
@@ -50,6 +52,8 @@ const BULMA_INPUTS: InputFieldRegistry = {
   text: TextField,
   textbox: TextArea,
   fileUpload: FileUpload,
+  number: NumberField,
+  slider: SliderField,
 };
 
 const BULMA_UTIL_COMPONENTS: UtilityComponentRegistry = {

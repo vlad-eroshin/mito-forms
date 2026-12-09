@@ -184,7 +184,9 @@ export type InputFieldType =
   | 'textbox'
   | 'password'
   | 'progress'
-  | 'buttonSelector';
+  | 'buttonSelector'
+  | 'number'
+  | 'slider';
 
 /**
  * Metadata about individual input field and label for it
@@ -206,11 +208,43 @@ export type InputField = {
    * Can also be JSON path expression specified as {$.path.of.some.kind}
    */
   value?: ParamValue | InputOption | ValueAccessorFn;
+  /**
+   * Where this field's value lives in the edited object, as a dotted path from its root, for
+   * example `mark.opacity`. The field shows what is stored there (or `default` when nothing is) and
+   * writes the user's change back to the same place, so no reducer is needed for it. Objects along
+   * the path are created as needed.
+   *
+   * An emptied field (null or '') removes the key instead of storing an empty value, and parent
+   * objects left empty are removed with it. See also `omitDefault`.
+   *
+   * Takes precedence over `value`. The path is always relative to the root of the edited object,
+   * whatever `jsonPath` the form or fieldset has. Not applied to the row fields of a list editor.
+   */
+  dataPath?: string;
+  /**
+   * With `dataPath`: when the field's value equals `default`, remove the key instead of storing it.
+   * Use it for choices that mean "not set", such as a "Default" or "None" option, so the edited
+   * object only holds what differs from the defaults.
+   */
+  omitDefault?: boolean;
   dataBindings?: DataSourceBinding[];
   validator?: ValidatorType | ValidationFunctionType<string>;
   render?: boolean | string;
+  /**
+   * Lower bound. For `number` the entered value is clamped to it when the field loses focus;
+   * for `slider` it is the start of the track (default 0). Also used by the `number` validator.
+   */
   minValue?: number;
+  /**
+   * Upper bound. For `number` the entered value is clamped to it when the field loses focus;
+   * for `slider` it is the end of the track (default 100). Also used by the `number` validator.
+   */
   maxValue?: number;
+  /**
+   * Increment for `number` and `slider` fields. Sliders snap to it (default 1) and it decides how
+   * many decimals the slider's value readout shows.
+   */
+  step?: number;
   multiSelect?: boolean;
   /**
    * Name of the component decorator to be used.

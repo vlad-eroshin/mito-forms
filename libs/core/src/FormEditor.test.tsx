@@ -202,4 +202,64 @@ describe('FormEditor', () => {
     // Verify error state is shown
     expect(screen.getByText('Error')).toBeInTheDocument();
   });
+
+  describe('controlled data', () => {
+    const controlledMetadata: EditorMetadata<{ field1?: string }> = {
+      forms: [
+        {
+          id: 'form1',
+          fieldSets: [
+            { name: 'fieldset1', fields: [{ type: 'text', name: 'field1', label: 'Field 1' }] },
+          ],
+        },
+      ],
+      reducersMap: {
+        form1: { fieldset1: (data, values) => ({ ...data, ...values }) },
+      },
+    };
+
+    it('follows the data prop and does not echo it back through onChange', () => {
+      const handleChange = jest.fn();
+      const first = { field1: 'one' };
+      const { rerender } = render(
+        <FormEditor
+          editorMetadata={controlledMetadata}
+          initialData={first}
+          data={first}
+          onChange={handleChange}
+          componentRegistry={mockComponentRegistry}
+        />
+      );
+      expect(screen.getByDisplayValue('one')).toBeInTheDocument();
+
+      rerender(
+        <FormEditor
+          editorMetadata={controlledMetadata}
+          initialData={first}
+          data={{ field1: 'two' }}
+          onChange={() => handleChange()}
+          componentRegistry={mockComponentRegistry}
+        />
+      );
+      expect(screen.getByDisplayValue('two')).toBeInTheDocument();
+      expect(handleChange).not.toHaveBeenCalled();
+    });
+
+    it('reports user edits once', () => {
+      const handleChange = jest.fn();
+      const first = { field1: 'one' };
+      render(
+        <FormEditor
+          editorMetadata={controlledMetadata}
+          initialData={first}
+          data={first}
+          onChange={handleChange}
+          componentRegistry={mockComponentRegistry}
+        />
+      );
+      fireEvent.change(screen.getByDisplayValue('one'), { target: { value: 'edited' } });
+      expect(handleChange).toHaveBeenCalledTimes(1);
+      expect(handleChange.mock.calls[0][0]).toEqual({ field1: 'edited' });
+    });
+  });
 });

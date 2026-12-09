@@ -14,6 +14,7 @@ import {
   RecordsArray,
 } from '../types';
 import * as JME from 'jmespath';
+import { readFieldValue } from './dataPath';
 import uuidByString from 'uuid-by-string';
 
 export function isNullOrUndefined(value: unknown): boolean {
@@ -63,7 +64,8 @@ export const checkJsonPath = (contextData: object, jsonPath: string): boolean =>
 
 export const getInitialFieldSetData = (
   inputData: ParamsMap,
-  fieldSet: FieldSetMetadata
+  fieldSet: FieldSetMetadata,
+  rootData?: ParamsMap
 ): ParamsMap => {
   const fieldValues: ParamsMap = {};
   (fieldSet.fields as InputField[]).forEach((fieldConf: InputField) => {
@@ -72,7 +74,10 @@ export const getInitialFieldSetData = (
       return;
     }
     let fetchedValue: ParamValue;
-    if (inputData) {
+    if (fieldConf.dataPath && rootData !== undefined) {
+      // The field declares where its value lives; read it from there, whatever the fieldset holds.
+      fetchedValue = readFieldValue(fieldConf, rootData);
+    } else if (inputData) {
       if (typeof fieldConf.value === 'function') {
         const rawValue = fieldConf.value(inputData);
         fetchedValue = !isNullOrUndefined(rawValue) ? rawValue : fieldConf.default;
@@ -120,7 +125,8 @@ export const getInitialFieldSetData = (
  */
 export const getFieldsetData = (
   inputData: ParamsMap | RecordsArray,
-  fieldSetEntry: FieldSetEntry
+  fieldSetEntry: FieldSetEntry,
+  rootData?: ParamsMap
 ): ParamsMap | RecordsArray => {
   let result: RecordsArray | ParamsMap;
 
@@ -129,7 +135,7 @@ export const getFieldsetData = (
       fieldSetEntry.jsonPath ? fetchJsonPath(inputData, fieldSetEntry.jsonPath) : inputData
     ) as ParamsMap;
 
-    result = getInitialFieldSetData(fieldSetInput, fieldSetEntry as FieldSetMetadata);
+    result = getInitialFieldSetData(fieldSetInput, fieldSetEntry as FieldSetMetadata, rootData);
   } else {
     // Process records array
     result = [];
@@ -326,6 +332,8 @@ export function buildEmptyRecordFromFields(fields: InputField[]): DataRecord {
  *      or form have jsonpath specified data for field is being lookced up in editorInput data object.
  *    - if value of the field is jsonPath expression (Example !{<path>}) then data is retrieved
  *      from that path in fieldset data.
+ *    - if the field has a `dataPath`, its value is read from that dotted path in the editor data
+ *      itself, regardless of any form or fieldset jsonPath.
  *
  *
  * @param editorMetadata
@@ -343,7 +351,7 @@ export const buildFormStatesFromData = <T = object>(
 
     result[form.id] = {};
     form.fieldSets.forEach(fieldSet => {
-      const fieldSetData = getFieldsetData(formData, fieldSet);
+      const fieldSetData = getFieldsetData(formData, fieldSet, editorData as ParamsMap);
       result[form.id][fieldSet.name] = { data: fieldSetData };
     });
   });

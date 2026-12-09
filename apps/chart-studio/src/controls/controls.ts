@@ -1,0 +1,552 @@
+import {
+  AccessorType,
+  readFieldValue,
+  setDataPath as setPath,
+  getDataPath as getPath,
+  writeFieldValue,
+  type DataSourceBinding,
+  type InputField,
+  type InputOption,
+  type ParamValue,
+} from '@mito-forms/core';
+import type { ColumnSchema } from '../data/schema';
+import type { ChannelDef, Spec } from '../spec/spec';
+
+/**
+ * One chart control: a mito-forms field bound to a place in the Vega-Lite spec.
+ *
+ * A control holds no value of its own. Most are purely declared: the field names its `dataPath`
+ * in the spec and mito-forms reads and writes it there. The few with real logic (binding a channel
+ * to a column, targeting whichever axis is numeric) supply `read` and `write` instead.
+ *
+ * `render` is a JMESPath condition evaluated against the spec (exposed to expressions as
+ * `_CONTEXT`); when it is false the field is not drawn.
+ */
+export type Control = {
+  name: string;
+  fieldset: string;
+  /** True when the field's `dataPath` does all the reading and writing. */
+  declared: boolean;
+  /** Spec path this control edits, recorded in `editedPaths` when the user changes it. */
+  path: (spec: Spec) => string;
+  field: Omit<InputField, 'name' | 'value' | 'render'>;
+  render?: string;
+  read: (spec: Spec) => ParamValue;
+  write: (spec: Spec, value: ParamValue) => Spec;
+};
+
+type CustomControl = Omit<Control, 'declared'>;
+
+/** A control whose field declares its own place in the spec. Nothing here is code. */
+function declared(def: {
+  name: string;
+  fieldset: string;
+  render?: string;
+  field: Control['field'] & { dataPath: string };
+}): Control {
+  const field: InputField = { ...def.field, name: def.name };
+  return {
+    ...def,
+    declared: true,
+    path: () => def.field.dataPath,
+    read: spec => readFieldValue(field, spec) ?? null,
+    write: (spec, value) => writeFieldValue(field, spec, value),
+  };
+}
+
+const custom = (control: CustomControl): Control => ({ ...control, declared: false });
+
+/** `collapsed` sections start folded: the options people reach for less often. */
+export type ControlFieldset = { name: string; title: string; collapsed?: boolean };
+
+export const FIELDSETS: ControlFieldset[] = [
+  { name: 'chart', title: 'Chart' },
+  { name: 'shape', title: 'Data shaping' },
+  { name: 'mark', title: 'Mark', collapsed: true },
+  { name: 'axes', title: 'Axes', collapsed: true },
+  { name: 'look', title: 'Appearance', collapsed: true },
+];
+
+const NONE = '__none__';
+const COUNT = '__count__';
+
+/** Id of the data source holding the dataset's column schema. The app supplies it per dataset. */
+export const COLUMNS_SOURCE = 'columns';
+
+/**
+ * Declares that a dropdown's options are the dataset's columns, optionally preceded by fixed
+ * entries such as "None". The JMESPath turns each column into an option; nothing is baked in, so
+ * the same declaration serves every dataset.
+ */
+function columnOptions(leading: InputOption[] = []): DataSourceBinding[] {
+  const columns = '[].{value: name, label: name}';
+  return [
+    {
+      datasourceId: COLUMNS_SOURCE,
+      targetProperty: 'options',
+      accessor: {
+        type: AccessorType.JsonPath,
+        jsonPath: leading.length ? `[\`${JSON.stringify(leading)}\`, ${columns}][]` : columns,
+      },
+    },
+  ];
+}
+
+// --- JMESPath conditions over the spec -----------------------------------------------------------
+
+const X = '_CONTEXT.encoding.x';
+const Y = '_CONTEXT.encoding.y';
+const MARK = '_CONTEXT.mark.type';
+const oneOf = (expr: string, values: string[]) => `contains(\`${JSON.stringify(values)}\`, ${expr})`;
+const isQuantitative = (channel: string) => `${channel}.type == 'quantitative'`;
+const isDiscrete = (channel: string) => oneOf(`${channel}.type`, ['nominal', 'ordinal', 'temporal']);
+
+export const CONDITIONS = {
+  /** One axis is a category or a date, the other a number: the number can be summarised. */
+  canAggregate: `(${isDiscrete(X)} && ${isQuantitative(Y)}) || (${isDiscrete(Y)} && ${isQuantitative(X)})`,
+  xTemporal: `${X}.type == 'temporal'`,
+  xQuantitative: isQuantitative(X),
+  xBinned: `${isQuantitative(X)} && ${X}.bin`,
+  xContinuousScale: `${isQuantitative(X)} && !${X}.bin`,
+  yQuantitative: isQuantitative(Y),
+  canStack: `${oneOf(MARK, ['bar', 'area'])} && _CONTEXT.encoding.color.field`,
+  pointLike: oneOf(MARK, ['point', 'circle']),
+  isPoint: `${MARK} == 'point'`,
+  lineLike: oneOf(MARK, ['line', 'area']),
+  isLine: `${MARK} == 'line'`,
+  colorBound: '_CONTEXT.encoding.color.field',
+  colorUnbound: '!_CONTEXT.encoding.color.field',
+};
+
+// --- Helpers -------------------------------------------------------------------------------------
+
+const options = (values: [string, string][]): InputOption[] =>
+  values.map(([value, label]) => ({ value, label }));
+
+/** The axis holding the number when the other axis is discrete; the target of aggregate and stack. */
+function measureAxis(spec: Spec): 'x' | 'y' {
+  const { x, y } = spec.encoding;
+  if (y?.type === 'quantitative') return 'y';
+  if (x?.type === 'quantitative') return 'x';
+  return 'y';
+}
+
+function channelFieldValue(channel: ChannelDef | undefined): string {
+  if (!channel) return NONE;
+  if (!channel.field) return channel.aggregate === 'count' ? COUNT : NONE;
+  return channel.field;
+}
+
+/** Bind a channel to a column. Everything tied to the previous column (label, scale, bin) is dropped. */
+function bindChannel(spec: Spec, channel: string, value: string, schema: ColumnSchema[]): Spec {
+  if (value === NONE) return setPath(spec, `encoding.${channel}`, undefined);
+  if (value === COUNT) {
+    return setPath(spec, `encoding.${channel}`, { aggregate: 'count', type: 'quantitative' });
+  }
+  const column = schema.find(c => c.name === value);
+  if (!column) return spec;
+  return setPath(spec, `encoding.${channel}`, { field: column.name, type: column.type });
+}
+
+type PathDef = { name: string; fieldset: string; render?: string; label: string; path: string };
+
+/** A choice stored at one spec path. Choosing `fallback`, Vega-Lite's own default, removes the key. */
+const pathSelect = (
+  def: PathDef & { choices: [string, string][]; fallback: string; type?: 'select' | 'buttonSelector' }
+): Control =>
+  declared({
+    name: def.name,
+    fieldset: def.fieldset,
+    render: def.render,
+    field: {
+      type: def.type ?? 'select',
+      label: def.label,
+      options: options(def.choices),
+      dataPath: def.path,
+      default: def.fallback,
+      omitDefault: true,
+    },
+  });
+
+/** A free-form number stored at one spec path. Emptying the field removes the key. */
+const pathNumber = (def: PathDef & { placeholder?: string }): Control =>
+  declared({
+    name: def.name,
+    fieldset: def.fieldset,
+    render: def.render,
+    field: { type: 'number', label: def.label, placeHolderText: def.placeholder, dataPath: def.path },
+  });
+
+/** A slider stored at one spec path. At `fallback`, Vega-Lite's own default, the key is removed. */
+const pathSlider = (
+  def: PathDef & { min: number; max: number; step: number; fallback: number }
+): Control =>
+  declared({
+    name: def.name,
+    fieldset: def.fieldset,
+    render: def.render,
+    field: {
+      type: 'slider',
+      label: def.label,
+      minValue: def.min,
+      maxValue: def.max,
+      step: def.step,
+      dataPath: def.path,
+      default: def.fallback,
+      omitDefault: true,
+    },
+  });
+
+const pathText = (def: PathDef & { placeholder?: string }): Control =>
+  declared({
+    name: def.name,
+    fieldset: def.fieldset,
+    render: def.render,
+    field: { type: 'text', label: def.label, placeHolderText: def.placeholder, dataPath: def.path },
+  });
+
+const pathSwitch = (def: PathDef & { fallback: boolean }): Control =>
+  declared({
+    name: def.name,
+    fieldset: def.fieldset,
+    render: def.render,
+    field: {
+      type: 'switch',
+      label: def.label,
+      dataPath: def.path,
+      default: def.fallback,
+      omitDefault: true,
+    },
+  });
+
+const SCALE_TYPES: [string, string][] = [
+  ['linear', 'Linear'],
+  ['log', 'Log'],
+  ['sqrt', 'Sqrt'],
+];
+
+// --- The declaration -----------------------------------------------------------------------------
+
+/**
+ * Every chart control the runtime knows. Which ones are visible is decided by the conditions
+ * alone, so the panel reshapes itself as the spec changes, whoever changed it.
+ *
+ * The schema is used only when writing: binding a channel to a column also sets that column's
+ * type. What the dropdowns list comes from the `columns` data source, not from here.
+ */
+export function buildControls(schema: ColumnSchema[]): Control[] {
+  return [
+    // Chart: always present.
+    declared({
+      name: 'markType',
+      fieldset: 'chart',
+      field: {
+        type: 'buttonSelector',
+        label: 'Mark',
+        dataPath: 'mark.type',
+        options: options([
+          ['point', 'Point'],
+          ['bar', 'Bar'],
+          ['line', 'Line'],
+          ['area', 'Area'],
+        ]),
+      },
+    }),
+    custom({
+      name: 'xField',
+      fieldset: 'chart',
+      path: () => 'encoding.x.field',
+      field: { type: 'select', label: 'X field', dataBindings: columnOptions() },
+      read: spec => channelFieldValue(spec.encoding.x),
+      write: (spec, value) => bindChannel(spec, 'x', String(value), schema),
+    }),
+    custom({
+      name: 'yField',
+      fieldset: 'chart',
+      path: () => 'encoding.y.field',
+      field: {
+        type: 'select',
+        label: 'Y field',
+        dataBindings: columnOptions([{ value: COUNT, label: 'Count of rows' }]),
+      },
+      read: spec => channelFieldValue(spec.encoding.y),
+      write: (spec, value) => bindChannel(spec, 'y', String(value), schema),
+    }),
+    custom({
+      name: 'colorField',
+      fieldset: 'chart',
+      path: () => 'encoding.color.field',
+      field: {
+        type: 'select',
+        label: 'Colour by',
+        dataBindings: columnOptions([{ value: NONE, label: 'None' }]),
+      },
+      read: spec => channelFieldValue(spec.encoding.color),
+      write: (spec, value) => bindChannel(spec, 'color', String(value), schema),
+    }),
+
+    // Data shaping: depends on what the axes hold.
+    custom({
+      name: 'aggregate',
+      fieldset: 'shape',
+      path: spec => `encoding.${measureAxis(spec)}.aggregate`,
+      render: CONDITIONS.canAggregate,
+      field: {
+        type: 'select',
+        label: 'Aggregate',
+        options: options([
+          [NONE, 'None'],
+          ['mean', 'Mean'],
+          ['median', 'Median'],
+          ['sum', 'Sum'],
+          ['min', 'Min'],
+          ['max', 'Max'],
+          ['count', 'Count'],
+        ]),
+      },
+      read: spec => spec.encoding[measureAxis(spec)]?.aggregate ?? NONE,
+      write: (spec, value) =>
+        setPath(spec, `encoding.${measureAxis(spec)}.aggregate`, value === NONE ? undefined : value),
+    }),
+    pathSelect({
+      name: 'timeUnit',
+      fieldset: 'shape',
+      label: 'Time granularity',
+      path: 'encoding.x.timeUnit',
+      render: CONDITIONS.xTemporal,
+      fallback: NONE,
+      choices: [
+        [NONE, 'Exact date'],
+        ['year', 'Year'],
+        ['yearquarter', 'Quarter'],
+        ['yearmonth', 'Month'],
+        ['yearweek', 'Week'],
+        ['month', 'Month of year'],
+        ['day', 'Day of week'],
+      ],
+    }),
+    custom({
+      name: 'binX',
+      fieldset: 'shape',
+      path: () => 'encoding.x.bin',
+      render: CONDITIONS.xQuantitative,
+      field: { type: 'switch', label: 'Bin X' },
+      read: spec => !!spec.encoding.x?.bin,
+      write: (spec, value) => {
+        // A binned axis has no continuous scale type of its own.
+        const cleared = value ? setPath(spec, 'encoding.x.scale.type', undefined) : spec;
+        return setPath(cleared, 'encoding.x.bin', value ? true : undefined);
+      },
+    }),
+    custom({
+      name: 'binStep',
+      fieldset: 'shape',
+      path: () => 'encoding.x.bin.step',
+      render: CONDITIONS.xBinned,
+      field: { type: 'number', label: 'Bin step', placeHolderText: 'auto', minValue: 0 },
+      read: spec => {
+        const bin = spec.encoding.x?.bin;
+        return (typeof bin === 'object' && bin.step) || null;
+      },
+      write: (spec, value) =>
+        setPath(spec, 'encoding.x.bin', typeof value === 'number' && value > 0 ? { step: value } : true),
+    }),
+    custom({
+      name: 'stack',
+      fieldset: 'shape',
+      path: spec => `encoding.${measureAxis(spec)}.stack`,
+      render: CONDITIONS.canStack,
+      field: {
+        type: 'buttonSelector',
+        label: 'Stack',
+        options: options([
+          ['zero', 'Stacked'],
+          ['normalize', '100%'],
+          ['off', 'Overlaid'],
+        ]),
+      },
+      read: spec => {
+        const stack = spec.encoding[measureAxis(spec)]?.stack;
+        if (stack === null || stack === false) return 'off';
+        return stack === 'normalize' ? 'normalize' : 'zero';
+      },
+      write: (spec, value) =>
+        setPath(
+          spec,
+          `encoding.${measureAxis(spec)}.stack`,
+          value === 'zero' ? undefined : value === 'off' ? null : value
+        ),
+    }),
+
+    // Mark options: depend on the mark type.
+    pathSlider({
+      name: 'opacity',
+      fieldset: 'mark',
+      label: 'Opacity',
+      path: 'mark.opacity',
+      min: 0.05,
+      max: 1,
+      step: 0.05,
+      fallback: 1,
+    }),
+    pathSlider({
+      name: 'size',
+      fieldset: 'mark',
+      label: 'Point size',
+      path: 'mark.size',
+      // Vega-Lite's size is the mark's area in square pixels; 30 is its default for points.
+      min: 10,
+      max: 300,
+      step: 10,
+      fallback: 30,
+      render: CONDITIONS.pointLike,
+    }),
+    pathSwitch({
+      name: 'filled',
+      fieldset: 'mark',
+      label: 'Filled points',
+      path: 'mark.filled',
+      fallback: false,
+      render: CONDITIONS.isPoint,
+    }),
+    pathSelect({
+      name: 'interpolate',
+      fieldset: 'mark',
+      label: 'Interpolate',
+      path: 'mark.interpolate',
+      render: CONDITIONS.lineLike,
+      fallback: 'linear',
+      choices: [
+        ['linear', 'Linear'],
+        ['monotone', 'Smooth'],
+        ['step', 'Step'],
+        ['basis', 'Basis'],
+      ],
+    }),
+    pathSwitch({
+      name: 'linePoints',
+      fieldset: 'mark',
+      label: 'Show points',
+      path: 'mark.point',
+      fallback: false,
+      render: CONDITIONS.isLine,
+    }),
+
+    // Axes.
+    pathText({ name: 'xTitle', fieldset: 'axes', label: 'X axis label', path: 'encoding.x.title', placeholder: 'from field' }),
+    pathSelect({
+      name: 'xScale',
+      fieldset: 'axes',
+      label: 'X scale',
+      path: 'encoding.x.scale.type',
+      type: 'buttonSelector',
+      render: CONDITIONS.xContinuousScale,
+      fallback: 'linear',
+      choices: SCALE_TYPES,
+    }),
+    pathText({ name: 'yTitle', fieldset: 'axes', label: 'Y axis label', path: 'encoding.y.title', placeholder: 'from field' }),
+    pathSelect({
+      name: 'yScale',
+      fieldset: 'axes',
+      label: 'Y scale',
+      path: 'encoding.y.scale.type',
+      type: 'buttonSelector',
+      render: CONDITIONS.yQuantitative,
+      fallback: 'linear',
+      choices: SCALE_TYPES,
+    }),
+    pathNumber({
+      name: 'yMin',
+      fieldset: 'axes',
+      label: 'Y min',
+      path: 'encoding.y.scale.domainMin',
+      placeholder: 'auto',
+      render: CONDITIONS.yQuantitative,
+    }),
+    pathNumber({
+      name: 'yMax',
+      fieldset: 'axes',
+      label: 'Y max',
+      path: 'encoding.y.scale.domainMax',
+      placeholder: 'auto',
+      render: CONDITIONS.yQuantitative,
+    }),
+
+    // Appearance.
+    pathText({ name: 'title', fieldset: 'look', label: 'Title', path: 'title', placeholder: 'Untitled chart' }),
+    pathSelect({
+      name: 'colorScheme',
+      fieldset: 'look',
+      label: 'Colour scheme',
+      path: 'encoding.color.scale.scheme',
+      render: CONDITIONS.colorBound,
+      fallback: NONE,
+      choices: [
+        [NONE, 'Default'],
+        ['tableau10', 'Tableau'],
+        ['set2', 'Set 2'],
+        ['dark2', 'Dark 2'],
+        ['category10', 'Category 10'],
+        ['viridis', 'Viridis'],
+        ['blues', 'Blues'],
+      ],
+    }),
+    pathSelect({
+      name: 'markColor',
+      fieldset: 'look',
+      label: 'Colour',
+      path: 'mark.color',
+      render: CONDITIONS.colorUnbound,
+      fallback: NONE,
+      choices: [
+        [NONE, 'Default'],
+        ['#2563EB', 'Blue'],
+        ['#0D9488', 'Teal'],
+        ['#F59E0B', 'Amber'],
+        ['#7C3AED', 'Violet'],
+        ['#44403C', 'Graphite'],
+      ],
+    }),
+    custom({
+      name: 'legend',
+      fieldset: 'look',
+      path: () => 'config.legend',
+      render: CONDITIONS.colorBound,
+      field: {
+        type: 'select',
+        label: 'Legend',
+        options: options([
+          ['right', 'Right'],
+          ['bottom', 'Bottom'],
+          ['top', 'Top'],
+          ['left', 'Left'],
+          ['hidden', 'Hidden'],
+        ]),
+      },
+      read: spec => {
+        if (getPath(spec, 'config.legend.disable')) return 'hidden';
+        return (getPath(spec, 'config.legend.orient') as string | undefined) ?? 'right';
+      },
+      write: (spec, value) => {
+        if (value === 'hidden') return setPath(spec, 'config.legend', { disable: true });
+        return setPath(spec, 'config.legend', value === 'right' ? undefined : { orient: value });
+      },
+    }),
+  ];
+}
+
+/** Whether a field value coming back from the form differs from what the spec already says. */
+export const differs = (a: ParamValue, b: ParamValue) => String(a ?? '') !== String(b ?? '');
+
+/**
+ * Which controls did the user just change? Compares what each control reads from the two specs.
+ * A change to one control can alter what others read (binding X to a new column drops its bin),
+ * so the control whose `write` alone reproduces the new spec is reported as the edit; the rest are
+ * consequences of it.
+ */
+export function editedControlPaths(controls: Control[], before: Spec, after: Spec): string[] {
+  const changed = controls.filter(c => differs(c.read(before), c.read(after)));
+  const afterJson = JSON.stringify(after);
+  const cause = changed.find(c => JSON.stringify(c.write(before, c.read(after))) === afterJson);
+  return (cause ? [cause] : changed).map(c => c.path(after));
+}

@@ -37,7 +37,8 @@ export function FormInputField<T>({
       required={config.required}
       customProps={config.customProps}
       controlElement={
-        status !== DataStatus.Loaded ? (
+        // No status means the field has no data source to wait for.
+        status !== undefined && status !== DataStatus.Loaded ? (
           <LoadingIndicator size="small" />
         ) : (
           <InputCMP
