@@ -64,6 +64,7 @@ export const FIELDSETS: ControlFieldset[] = [
   { name: 'shape', title: 'Data shaping' },
   { name: 'mark', title: 'Mark', collapsed: true },
   { name: 'axes', title: 'Axes', collapsed: true },
+  { name: 'tooltip', title: 'Tooltip', collapsed: true },
   { name: 'look', title: 'Appearance', collapsed: true },
 ];
 
@@ -469,6 +470,29 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
                 : undefined;
         return setPath(spec, `encoding.${categoryAxis(spec)}.sort`, sort);
       },
+    }),
+    custom({
+      name: 'tooltip',
+      fieldset: 'tooltip',
+      path: () => 'mark.tooltip',
+      field: {
+        type: 'select',
+        label: 'Show on hover',
+        options: options([
+          ['encoding', 'Values on the chart'],
+          ['data', 'All columns'],
+          ['off', 'Nothing'],
+        ]),
+      },
+      // The app shows the charted values by default, so that choice is stored as no key at all.
+      read: spec => {
+        const tooltip = spec.mark.tooltip;
+        if (tooltip === false || tooltip === null) return 'off';
+        if (typeof tooltip === 'object' && (tooltip as { content?: string }).content === 'data') return 'data';
+        return 'encoding';
+      },
+      write: (spec, value) =>
+        setPath(spec, 'mark.tooltip', value === 'off' ? false : value === 'data' ? { content: 'data' } : undefined),
     }),
     ...binControls('x', 'X', numeric),
     ...binControls('y', 'Y', numeric),

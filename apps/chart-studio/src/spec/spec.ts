@@ -159,7 +159,8 @@ export function toRenderSpec(
     ...rest,
     encoding,
     // Keep marks inside the plot when the user narrows an axis domain.
-    mark: { clip: true, ...mark },
+    // Tooltips are on unless the spec says otherwise: hovering a mark shows the values it encodes.
+    mark: { clip: true, tooltip: true, ...mark },
     data: { values: rows },
     width: sizing.width,
     height: sizing.height,

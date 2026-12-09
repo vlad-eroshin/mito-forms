@@ -91,6 +91,7 @@ Judge every chart, including one you were handed, by whether a person can read a
 What the controls can express:
 The person keeps adjusting the chart through the controls after you, so build charts out of the parts the controls read. Anything else still renders, but shows up in no control, or shows a control in the wrong state.
 - mark.type: point, bar, line or area. Mark options: mark.opacity, mark.size (points), mark.filled (points), mark.interpolate (line and area), mark.point (line), mark.color (when colour is not bound to a column).
+- mark.tooltip: leave it out and the app shows the charted values on hover; {"content": "data"} shows every column of the row (or of the aggregated group); false turns tooltips off.
 - encoding.x, encoding.y and encoding.color: a column with its type, or a count (aggregate "count" with no field).
 - encoding.size: a column, for point marks. With a numeric column this makes a bubble chart.
 - encoding.facet: a column with few distinct values, to draw one small panel per value; encoding.facet.columns (1 to 6) sets panels per row. Use facet, not row or column.
