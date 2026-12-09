@@ -29,11 +29,12 @@
   /* Side panel header bars. */
   --panel: #e8ecf4;
   --panel-border: #d3dae6;
-  /* The dark toolbar across the top. */
-  --bar: #0f172a;
-  --bar-foreground: #f8fafc;
-  --bar-muted: #94a3b8;
-  --bar-border: #1e293b;
+  /* The toolbar across the top: white, like the panels. */
+  --bar: #ffffff;
+  --bar-foreground: #0f172a;
+  --bar-muted: #64748b;
+  --bar-border: #e2e8f0;
+  --bar-field: #f8fafc;
 }
 
 @theme inline {
@@ -46,6 +47,7 @@
   --color-bar-foreground: var(--bar-foreground);
   --color-bar-muted: var(--bar-muted);
   --color-bar-border: var(--bar-border);
+  --color-bar-field: var(--bar-field);
 }
 
 html,

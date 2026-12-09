@@ -314,7 +314,7 @@ export function App() {
             id="dataset"
             value={datasetId}
             onChange={e => dispatch({ type: 'selectDataset', datasetId: e.target.value as DatasetId })}
-            className="cursor-pointer rounded-md border border-bar-border bg-[#1e293b] px-2 py-1 font-mono text-[13px] text-bar-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="cursor-pointer rounded-md border border-bar-border bg-bar-field px-2 py-1 font-mono text-[13px] text-bar-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {DATASETS.map(d => (
               <option key={d.id} value={d.id}>

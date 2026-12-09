@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 export function Logo({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="flex-none">
-      <rect width="32" height="32" rx="8" fill="#6366f1" />
+      <rect width="32" height="32" rx="8" fill="var(--primary)" />
       <rect x="7" y="18" width="4.5" height="7" rx="1.2" fill="#fff" opacity=".7" />
       <rect x="13.75" y="13" width="4.5" height="12" rx="1.2" fill="#fff" opacity=".85" />
       <rect x="20.5" y="16" width="4.5" height="9" rx="1.2" fill="#fff" />
