@@ -18,6 +18,13 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
           '`encoding`, and optionally `title`, `transform` and `config`. Leave out `$schema`, `data`, ' +
           '`width` and `height`; the app supplies them.',
       },
+      summary: {
+        type: 'string',
+        description:
+          'One or two plain sentences telling the person what you changed, shown next to the chart. ' +
+          'If you could not do exactly what they asked (for example the data is yearly and they asked ' +
+          'for monthly), say what you did instead.',
+      },
       overrides: {
         type: 'array',
         description:
@@ -33,7 +40,7 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
         },
       },
     },
-    required: ['spec'],
+    required: ['spec', 'summary'],
   },
 };
 
@@ -60,7 +67,8 @@ export function buildSystemPrompt(request: AgentRequest): string {
   return `You are the charting assistant inside Chart Studio, a tool where a person explores one dataset through one chart. You and the person edit the same chart: you by calling set_chart with a Vega-Lite spec, they through a panel of controls (mark type, fields, aggregation, scales, colours) that the app derives from that spec. The spec is the single source of truth, so whatever you put in it shows up in their controls, and whatever they change shows up in the spec you are given next turn.
 
 How to work:
-- When the request changes the chart, call set_chart and add one or two plain sentences saying what you did. When it is a question about the data or the chart, just answer; you do not have to call the tool.
+- When the request changes the chart, call set_chart; its summary field is what the person reads, so nothing else needs saying. When it is a question about the data or the chart, just answer; you do not have to call the tool.
+- Your words appear in a narrow side panel that shows plain text. Keep answers to a few short sentences and do not use Markdown.
 - You see the column summary below, never the rows. Do not state specific values, trends or outliers as if you had seen the data; describe what the chart will let the person see instead.
 - Use column names exactly as written below, including spaces and capitalisation. A misspelt field renders an empty chart.
 - Keep to a single view: one mark with x, y, colour and similar channels. No layers, facets, concatenation or selections, because the controls cannot represent them and the person would lose the ability to adjust the chart.

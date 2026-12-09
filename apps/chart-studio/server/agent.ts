@@ -89,18 +89,21 @@ async function callModel(client: Anthropic, model: string, body: AgentRequest): 
   }
 
   let text = '';
+  let summary = '';
   let setChart: AgentResponse['setChart'];
   for (const block of response.content) {
     if (block.type === 'text') text += block.text;
     // Only the first call counts: the chart has one spec.
     if (block.type === 'tool_use' && block.name === SET_CHART_TOOL.name && !setChart) {
-      const input = block.input as { spec?: unknown; overrides?: unknown };
+      const input = block.input as { spec?: unknown; summary?: unknown; overrides?: unknown };
       setChart = { spec: input.spec, overrides: readOverrides(input.overrides) };
+      if (typeof input.summary === 'string') summary = input.summary;
     }
   }
 
   return {
-    text: text.trim(),
+    // With a chart change, the tool's summary is the reply; text alongside a tool call is rare.
+    text: (summary || text).trim(),
     setChart,
     model: response.model,
     usage: {
