@@ -17,6 +17,7 @@
     "ajv": "^8.20.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-markdown": "^10.1.0",
     "vega": "^5.33.0",
     "vega-datasets": "^2.11.0",
     "vega-embed": "^6.29.0",

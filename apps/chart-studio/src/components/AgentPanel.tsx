@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import Markdown, { type Components } from 'react-markdown';
 import { failuresAsJsonl, readFailures } from '../agent/failureLog';
 import type { Turn } from '../agent/turnLog';
 import type { ColumnSchema } from '../data/schema';
@@ -23,6 +24,32 @@ const TONE = {
   bad: 'text-red-700',
 };
 
+/**
+ * How Markdown in a reply is drawn, sized for the narrow panel. react-markdown builds React elements
+ * and ignores raw HTML, so nothing the model writes is ever injected as markup.
+ */
+const MARKDOWN: Components = {
+  p: ({ children }) => <p className="m-0">{children}</p>,
+  strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+  ul: ({ children }) => <ul className="m-0 flex list-disc flex-col gap-1 pl-4">{children}</ul>,
+  ol: ({ children }) => <ol className="m-0 flex list-decimal flex-col gap-1 pl-4">{children}</ol>,
+  li: ({ children }) => <li className="pl-0.5">{children}</li>,
+  h1: ({ children }) => <p className="m-0 font-semibold">{children}</p>,
+  h2: ({ children }) => <p className="m-0 font-semibold">{children}</p>,
+  h3: ({ children }) => <p className="m-0 font-semibold">{children}</p>,
+  code: ({ children }) => <code className="rounded bg-muted px-1 py-px font-mono text-[11.5px]">{children}</code>,
+  pre: ({ children }) => (
+    <pre className="m-0 overflow-x-auto rounded-md bg-muted p-2 font-mono text-[11.5px] leading-normal [&_code]:bg-transparent [&_code]:p-0">
+      {children}
+    </pre>
+  ),
+  a: ({ children, href }) => (
+    <a href={href} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">
+      {children}
+    </a>
+  ),
+};
+
 function TurnView({ turn }: { turn: Turn }) {
   const note = OUTCOME_NOTE[turn.outcome];
   return (
@@ -31,8 +58,11 @@ function TurnView({ turn }: { turn: Turn }) {
         {turn.user}
       </div>
       {turn.assistant && (
-        <div className="whitespace-pre-wrap rounded-[9px] border border-border bg-background px-3 py-2 text-[13px] leading-normal">
-          {turn.assistant}
+        <div
+          data-testid="reply"
+          className="flex flex-col gap-2 rounded-[9px] border border-border bg-background px-3 py-2 text-[13px] leading-normal"
+        >
+          <Markdown components={MARKDOWN}>{turn.assistant}</Markdown>
         </div>
       )}
       {note && <div className={`text-[11px] font-medium ${TONE[note.tone]}`}>{note.text}</div>}

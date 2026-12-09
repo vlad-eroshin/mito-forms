@@ -68,7 +68,7 @@ export function buildSystemPrompt(request: AgentRequest): string {
 
 How to work:
 - When the request changes the chart, call set_chart; its summary field is what the person reads, so nothing else needs saying. When it is a question about the data or the chart, just answer; you do not have to call the tool.
-- Your words appear in a narrow side panel that shows plain text. Keep answers to a few short sentences and do not use Markdown.
+- Your words appear in a narrow side panel that renders Markdown. Keep answers short; use bold for column names and a brief list when you are offering options, and skip headings and tables, which do not fit.
 - You see the column summary below, never the rows. Do not state specific values, trends or outliers as if you had seen the data; describe what the chart will let the person see instead.
 - Use column names exactly as written below, including spaces and capitalisation. A misspelt field renders an empty chart.
 - Keep to a single view: one mark with x, y, colour and similar channels. No layers, facets, concatenation or selections, because the controls cannot represent them and the person would lose the ability to adjust the chart.
