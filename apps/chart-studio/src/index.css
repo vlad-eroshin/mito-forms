@@ -6,35 +6,35 @@
   --font-sans: 'Geist', 'Inter', system-ui, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, monospace;
   --radius: 0.55rem;
-  /* Cool slate neutrals with an indigo accent. */
-  --background: #f3f5f9;
-  --foreground: #0f172a;
+  /* Snow and azure: blue-tinted neutrals with a deep azure accent. */
+  --background: #f5f8fc;
+  --foreground: #0b2238;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #0b2238;
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #4f46e5;
+  --popover-foreground: #0b2238;
+  --primary: #0369a1;
   --primary-foreground: #ffffff;
-  --muted: #f1f4f9;
-  --muted-foreground: #64748b;
-  --accent: #eef2ff;
-  --accent-foreground: #312e81;
-  --border: #e2e8f0;
-  --input: #dbe2ec;
-  --ring: #6366f1;
-  --faint: #94a3b8;
+  --muted: #eef4fa;
+  --muted-foreground: #5a7187;
+  --accent: #e0f0fb;
+  --accent-foreground: #0c4a6e;
+  --border: #dce6f0;
+  --input: #d2deea;
+  --ring: #0284c7;
+  --faint: #8fa3b8;
   --edited: #f59e0b;
   /* Secondary text that still has to be read easily. */
-  --strong: #334155;
+  --strong: #2c4258;
   /* Side panel header bars. */
-  --panel: #e8ecf4;
-  --panel-border: #d3dae6;
+  --panel: #ddeaf8;
+  --panel-border: #c5d8ec;
   /* The toolbar across the top: white, like the panels. */
   --bar: #ffffff;
-  --bar-foreground: #0f172a;
-  --bar-muted: #64748b;
-  --bar-border: #e2e8f0;
-  --bar-field: #f8fafc;
+  --bar-foreground: #0b2238;
+  --bar-muted: #5a7187;
+  --bar-border: #dce6f0;
+  --bar-field: #f5f8fc;
 }
 
 @theme inline {
