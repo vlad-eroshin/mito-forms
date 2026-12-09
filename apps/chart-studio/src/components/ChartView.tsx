@@ -28,14 +28,23 @@ export function ChartView({ spec, rows }: { spec: Spec; rows: Row[] }) {
     };
   }, [spec, rows]);
 
+  // Vega-Lite re-measures its container only when the window resizes, so tell it when the chart
+  // area changes size for any other reason, such as the spec panel opening.
+  useEffect(() => {
+    const observer = new ResizeObserver(() => window.dispatchEvent(new Event('resize')));
+    observer.observe(host.current!);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="rounded-[10px] border border-border bg-card px-3 pt-3.5 pb-2">
+    <div className="flex min-h-[320px] flex-1 flex-col rounded-[10px] border border-border bg-card px-3 pt-3.5 pb-2">
       {error && (
         <div role="alert" className="mb-2 rounded-md bg-red-50 px-3 py-2 font-mono text-xs text-red-700">
           Vega-Lite could not render this spec: {error}
         </div>
       )}
-      <div ref={host} data-testid="chart" className="w-full" style={{ minHeight: 340 }} />
+      {/* The chart fills whatever height the column gives it. */}
+      <div ref={host} data-testid="chart" className="min-h-0 w-full flex-1" />
     </div>
   );
 }

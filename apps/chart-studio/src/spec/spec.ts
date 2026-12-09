@@ -65,7 +65,7 @@ export function toRenderSpec(spec: Spec, rows: Row[]): Record<string, unknown> {
     mark: { clip: true, ...mark },
     data: { values: rows },
     width: 'container',
-    height: 340,
+    height: 'container',
     autosize: { type: 'fit', contains: 'padding' },
     config: mergeConfig(THEME, config ?? {}),
   };

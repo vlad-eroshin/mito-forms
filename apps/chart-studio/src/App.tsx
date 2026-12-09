@@ -36,6 +36,8 @@ export function App() {
   const { datasetId, spec, editedPaths } = state;
   const [dataset, setDataset] = useState<LoadedDataset | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // The spec is hidden until asked for, so the chart gets the full height of the column.
+  const [showSpec, setShowSpec] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -121,9 +123,18 @@ export function App() {
           </aside>
 
           <main className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-5">
-            <div className="flex items-baseline gap-2.5">
+            <div className="flex flex-none items-baseline gap-2.5">
               <h1 className="m-0 text-base font-semibold tracking-[-0.01em]">{spec.title || 'Untitled chart'}</h1>
               <div className="font-mono text-xs text-faint">{info.file}</div>
+              <button
+                type="button"
+                aria-expanded={showSpec}
+                aria-controls="spec-panel"
+                onClick={() => setShowSpec(open => !open)}
+                className="ml-auto cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+              >
+                {showSpec ? 'Hide spec' : 'Show spec'}
+              </button>
             </div>
             {loadError && (
               <div role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -131,7 +142,11 @@ export function App() {
               </div>
             )}
             {ready && <ChartView spec={spec} rows={dataset.rows} />}
-            <SpecPanel spec={spec} />
+            {showSpec && (
+              <div id="spec-panel" className="flex-none">
+                <SpecPanel spec={spec} />
+              </div>
+            )}
           </main>
 
           <AgentPanel schema={ready ? dataset.schema : []} spec={spec} editedPaths={editedPaths} />
