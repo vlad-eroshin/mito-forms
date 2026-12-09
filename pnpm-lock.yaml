@@ -102,7 +102,7 @@ importers:
         version: 8.6.12(@storybook/test@8.6.12(storybook@8.6.12(prettier@3.5.3)))(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.12(prettier@3.5.3))(typescript@5.8.3)
       '@storybook/react-webpack5':
         specifier: ^8.6.7
-        version: 8.6.12(@storybook/test@8.6.12(storybook@8.6.12(prettier@3.5.3)))(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.12(prettier@3.5.3))(typescript@5.8.3)(webpack-cli@6.0.1)
+        version: 8.6.12(@storybook/test@8.6.12(storybook@8.6.12(prettier@3.5.3)))(@swc/core@1.11.21)(esbuild@0.25.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.12(prettier@3.5.3))(typescript@5.8.3)(webpack-cli@6.0.1)
       '@storybook/test':
         specifier: ^8.6.7
         version: 8.6.12(storybook@8.6.12(prettier@3.5.3))
@@ -213,7 +213,7 @@ importers:
         version: 5.8.3
       webpack:
         specifier: ^5.98.0
-        version: 5.99.6(webpack-cli@6.0.1)
+        version: 5.99.6(@swc/core@1.11.21)(esbuild@0.25.2)(webpack-cli@6.0.1)
       webpack-cli:
         specifier: ^6.0.1
         version: 6.0.1(webpack@5.99.6)
@@ -278,6 +278,9 @@ importers:
       '@typescript-eslint/parser':
         specifier: ^7.0.0
         version: 7.18.0(eslint@8.57.1)(typescript@5.8.3)
+      ajv:
+        specifier: ^8.17.1
+        version: 8.17.1
       css-loader:
         specifier: ^7.1.2
         version: 7.1.2(webpack@5.99.6)
@@ -345,8 +348,8 @@ importers:
         specifier: ^5.1.1
         version: 5.9.2(@sinclair/typebox@0.27.8)(ajv-formats@2.1.1(ajv@8.17.1))(ajv@8.17.1)(react-hook-form@7.93.0(@types/react@19.1.2)(react@19.1.0))(zod@4.6.7)
       '@mito-forms/core':
-        specifier: workspace:*
-        version: link:../core
+        specifier: ^0.2.23-beta
+        version: 0.2.23-beta(typescript@5.8.3)
       '@radix-ui/react-accordion':
         specifier: ^1.2.1
         version: 1.3.4(@types/react-dom@19.1.2(@types/react@19.1.2))(@types/react@19.1.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
@@ -437,7 +440,7 @@ importers:
         version: 8.6.12(@storybook/test@8.6.12(storybook@8.6.12(prettier@3.5.3)))(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.12(prettier@3.5.3))(typescript@5.8.3)
       '@storybook/react-webpack5':
         specifier: ^8.6.7
-        version: 8.6.12(@storybook/test@8.6.12(storybook@8.6.12(prettier@3.5.3)))(@swc/core@1.11.21)(esbuild@0.25.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.12(prettier@3.5.3))(typescript@5.8.3)(webpack-cli@6.0.1)
+        version: 8.6.12(@storybook/test@8.6.12(storybook@8.6.12(prettier@3.5.3)))(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.12(prettier@3.5.3))(typescript@5.8.3)(webpack-cli@6.0.1)
       '@storybook/test':
         specifier: ^8.6.7
         version: 8.6.12(storybook@8.6.12(prettier@3.5.3))
@@ -572,7 +575,7 @@ importers:
         version: 5.8.3
       webpack:
         specifier: ^5.98.0
-        version: 5.99.6(@swc/core@1.11.21)(esbuild@0.25.2)(webpack-cli@6.0.1)
+        version: 5.99.6(webpack-cli@6.0.1)
       webpack-cli:
         specifier: ^6.0.1
         version: 6.0.1(webpack@5.99.6)
@@ -8368,17 +8371,17 @@ snapshots:
 
   '@webpack-cli/configtest@3.0.1(webpack-cli@6.0.1)(webpack@5.99.6)':
     dependencies:
-      webpack: 5.99.6(@swc/core@1.11.21)(esbuild@0.25.2)(webpack-cli@6.0.1)
+      webpack: 5.99.6(webpack-cli@6.0.1)
       webpack-cli: 6.0.1(webpack@5.99.6)
 
   '@webpack-cli/info@3.0.1(webpack-cli@6.0.1)(webpack@5.99.6)':
     dependencies:
-      webpack: 5.99.6(@swc/core@1.11.21)(esbuild@0.25.2)(webpack-cli@6.0.1)
+      webpack: 5.99.6(webpack-cli@6.0.1)
       webpack-cli: 6.0.1(webpack@5.99.6)
 
   '@webpack-cli/serve@3.0.1(webpack-cli@6.0.1)(webpack@5.99.6)':
     dependencies:
-      webpack: 5.99.6(@swc/core@1.11.21)(esbuild@0.25.2)(webpack-cli@6.0.1)
+      webpack: 5.99.6(webpack-cli@6.0.1)
       webpack-cli: 6.0.1(webpack@5.99.6)
 
   '@xtuc/ieee754@1.2.0': {}
@@ -8953,7 +8956,7 @@ snapshots:
       postcss-value-parser: 4.2.0
       semver: 7.7.1
     optionalDependencies:
-      webpack: 5.99.6(@swc/core@1.11.21)(esbuild@0.25.2)(webpack-cli@6.0.1)
+      webpack: 5.99.6(webpack-cli@6.0.1)
 
   css-select@4.3.0:
     dependencies:
@@ -11148,7 +11151,7 @@ snapshots:
       postcss: 8.5.34
       semver: 7.7.1
     optionalDependencies:
-      webpack: 5.99.6(@swc/core@1.11.21)(esbuild@0.25.2)(webpack-cli@6.0.1)
+      webpack: 5.99.6(webpack-cli@6.0.1)
     transitivePeerDependencies:
       - typescript
 
@@ -11862,7 +11865,7 @@ snapshots:
 
   style-loader@4.0.0(webpack@5.99.6):
     dependencies:
-      webpack: 5.99.6(@swc/core@1.11.21)(esbuild@0.25.2)(webpack-cli@6.0.1)
+      webpack: 5.99.6(webpack-cli@6.0.1)
 
   supports-color@7.2.0:
     dependencies:
@@ -12018,7 +12021,7 @@ snapshots:
       semver: 7.7.1
       source-map: 0.7.4
       typescript: 5.8.3
-      webpack: 5.99.6(@swc/core@1.11.21)(esbuild@0.25.2)(webpack-cli@6.0.1)
+      webpack: 5.99.6(webpack-cli@6.0.1)
 
   ts-morph@18.0.0:
     dependencies:
@@ -12259,7 +12262,7 @@ snapshots:
       import-local: 3.2.0
       interpret: 3.1.1
       rechoir: 0.8.0
-      webpack: 5.99.6(@swc/core@1.11.21)(esbuild@0.25.2)(webpack-cli@6.0.1)
+      webpack: 5.99.6(webpack-cli@6.0.1)
       webpack-merge: 6.0.1
 
   webpack-dev-middleware@6.1.3(webpack@5.99.6):

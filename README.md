@@ -173,6 +173,22 @@ Disable field if user indicated that he has a car
 - [JMESPath Tutorial](https://jmespath.org/tutorial.html)
 - [JMESPath Examples](https://jmespath.org/examples.html)
 
+## Validating declarations
+
+Declarations that arrive as data can be checked before rendering. `@mito-forms/core` publishes a versioned
+[JSON Schema](libs/core/schema/declaration.v1.schema.json) for the serialized format and a `validateDeclaration`
+function that applies it, plus rules a schema cannot express (unique ids, parseable expressions, field types the
+registry supports):
+
+```ts
+import { validateDeclaration } from '@mito-forms/core';
+
+const result = validateDeclaration(jsonFromServerOrModel, { componentRegistry: SHADCN_REGISTRY });
+// result.valid ? result.declaration : result.errors
+```
+
+See the [core README](libs/core/README.md#declaration-schema-and-validation) for details.
+
 ## Packages
 
 The core runtime plus two adapters. Pick the adapter that matches your UI kit, or write your own registry.
