@@ -7,7 +7,7 @@ import {
   type AgentError,
   type AgentRequest,
   type AgentResponse,
-  type MarkSwitch,
+  type Trigger,
   type SetChartCall,
 } from './protocol';
 import { summarizeTurns, type Turn } from './turnLog';
@@ -24,7 +24,7 @@ export type TurnContext = {
   editedPaths: string[];
   turns: Turn[];
   /** Set when a control started the turn. */
-  trigger?: MarkSwitch;
+  trigger?: Trigger;
   /**
    * The chart as it is right now. A turn takes seconds and the person can keep editing meanwhile,
    * so hand edits are enforced against this, not against what was sent.
@@ -40,6 +40,14 @@ export type TurnResult = {
 };
 
 class RequestFailed extends Error {}
+
+/** How a turn is named in the failure log. */
+function describeTrigger(context: TurnContext): string {
+  if (!context.trigger) return context.message;
+  return context.trigger.type === 'fix'
+    ? 'fix this chart'
+    : `mark switch ${context.trigger.from} -> ${context.trigger.to}`;
+}
 
 async function ask(request: AgentRequest, signal: AbortSignal): Promise<AgentResponse> {
   let response: Response;
@@ -73,7 +81,7 @@ async function reconcile(
   const latest = context.latest();
   if (context.trigger && latest.spec !== context.spec) return { superseded: true };
 
-  const locked = context.trigger ? ['mark.type'] : [];
+  const locked = context.trigger?.type === 'mark_switch' ? ['mark.type'] : [];
   const enforced = enforceHandEdits(latest.spec, proposed, latest.editedPaths, call.overrides, locked);
   const released = enforced.overridden.map(override => override.path);
   const turn: Partial<Turn> = { overrides: enforced.overridden };
@@ -83,7 +91,7 @@ async function reconcile(
     kind: 'undeclared_override',
     datasetId: context.datasetId,
     model,
-    message: context.trigger ? `mark switch ${context.trigger.from} -> ${context.trigger.to}` : context.message,
+    message: describeTrigger(context),
     errors: enforced.restored.map(path => `Changed ${path} without listing it in overrides.`),
     rejectedSpec: proposed,
   });
@@ -117,11 +125,16 @@ async function reconcile(
  */
 export async function runTurn(context: TurnContext, signal: AbortSignal): Promise<TurnResult> {
   const { message } = context;
+  const logged = describeTrigger(context);
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const base: Pick<Turn, 'id' | 'user' | 'auto'> = {
     id,
     user: message,
-    auto: context.trigger && { from: context.trigger.from, to: context.trigger.to },
+    auto:
+      context.trigger &&
+      (context.trigger.type === 'fix'
+        ? { kind: 'fix' }
+        : { kind: 'mark_switch', from: context.trigger.from, to: context.trigger.to }),
   };
   const request: AgentRequest = {
     datasetId: context.datasetId,
@@ -163,7 +176,7 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
       kind: 'spec_rejected',
       datasetId: context.datasetId,
       model: first.model,
-      message,
+      message: logged,
       errors: firstCheck.errors,
       rejectedSpec: first.setChart.spec,
     });
@@ -191,7 +204,7 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
       kind: 'repair_failed',
       datasetId: context.datasetId,
       model: second.model,
-      message,
+      message: logged,
       errors,
       rejectedSpec: second.setChart?.spec,
     });
@@ -203,7 +216,7 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
     const reason = error instanceof Error ? error.message : String(error);
     // A missing key is a setup step, not something the model got wrong.
     if (!(error instanceof RequestFailed) || !/API key/i.test(reason)) {
-      logFailure({ kind: 'request_failed', datasetId: context.datasetId, message, errors: [reason] });
+      logFailure({ kind: 'request_failed', datasetId: context.datasetId, message: logged, errors: [reason] });
     }
     return { turn: { ...base, assistant: '', outcome: 'failed', errors: [reason] } };
   }

@@ -65,7 +65,9 @@ function TurnView({ turn, onUndo }: { turn: Turn; onUndo?: () => void }) {
         // Started by a control, not a message, so it is shown as an event in the conversation.
         <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
           <span className="h-px flex-1 bg-border" />
-          You switched {markName(turn.auto.from)} to {markName(turn.auto.to)}
+          {turn.auto.kind === 'fix'
+            ? 'You asked to fix the chart'
+            : `You switched ${markName(turn.auto.from ?? '')} to ${markName(turn.auto.to ?? '')}`}
           <span className="h-px flex-1 bg-border" />
         </div>
       ) : (
@@ -224,7 +226,7 @@ export function AgentPanel({
                   {pending.text}
                 </div>
               )}
-              <div role="status" className="text-[12px] text-muted-foreground">
+              <div data-testid="turn-pending" className="text-[12px] text-muted-foreground">
                 {pending.auto ? pending.text : 'Working…'}
               </div>
             </li>

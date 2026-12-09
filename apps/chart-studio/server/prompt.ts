@@ -114,15 +114,25 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
       : 'Edited by hand: nothing yet',
   ].join('\n');
 
-  const ask = request.trigger
-    ? [
-        `The person just switched the mark from ${request.trigger.from} to ${request.trigger.to} using the controls. The spec above already has the new mark; everything else is still laid out for ${request.trigger.from}.`,
-        '',
-        `Decide whether the chart still makes sense as ${request.trigger.to}. If it does, reply with one short sentence saying so and do not call set_chart. If it does not, call set_chart with the layout that best shows, as ${request.trigger.to}, what the chart was showing before: which column belongs on which channel, whether to aggregate, bin or stack, and which settings no longer apply. Prefer the columns already in use over introducing new ones.`,
-        '',
-        `Keep mark.type as ${request.trigger.to}; that is the choice they just made and the app will not let it change. You may move or drop other hand-edited values when the new mark needs it, as long as you list each one in overrides.`,
-      ].join('\n')
-    : `Request: ${request.message}`;
+  let ask = `Request: ${request.message}`;
+  if (request.trigger?.type === 'mark_switch') {
+    const { from, to } = request.trigger;
+    ask = [
+      `The person just switched the mark from ${from} to ${to} using the controls. The spec above already has the new mark; everything else is still laid out for ${from}.`,
+      '',
+      `Decide whether the chart still makes sense as ${to}. If it does, reply with one short sentence saying so and do not call set_chart. If it does not, call set_chart with the layout that best shows, as ${to}, what the chart was showing before: which column belongs on which channel, whether to aggregate, bin or stack, and which settings no longer apply. Prefer the columns already in use over introducing new ones.`,
+      '',
+      `Keep mark.type as ${to}; that is the choice they just made and the app will not let it change. You may move or drop other hand-edited values when the new mark needs it, as long as you list each one in overrides.`,
+    ].join('\n');
+  } else if (request.trigger?.type === 'fix') {
+    ask = [
+      'The person pressed "Fix this chart". Something about the chart above looks wrong to them, and they want it put right without having to work out which control to change.',
+      '',
+      'Read the spec against the columns and look for what makes a chart misleading or unreadable: a mark that does not suit the column types, hundreds of overlapping marks where a summary was meant, a number treated as a category or the reverse, stacking values that should not be added, an aggregate that hides the point, settings left over from another mark, an axis range that cuts the data off. Fix what you find with the smallest change that makes the chart read well, keeping the columns and the mark they chose unless one of those is the problem.',
+      '',
+      'If you find nothing wrong, reply with one short sentence saying so and do not call set_chart. You may change hand-edited values when they are part of the problem, as long as you list each one in overrides.',
+    ].join('\n');
+  }
 
   let content = `${state}\n\n${ask}`;
   if (request.repair) {

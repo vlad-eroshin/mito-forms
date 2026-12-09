@@ -5,8 +5,8 @@ export type Turn = {
   id: string;
   /** What the person typed. Empty for a turn started by a control. */
   user: string;
-  /** Set when the turn was started by switching the mark in the controls. */
-  auto?: { from: string; to: string };
+  /** Set when a control started the turn: a mark switch (the default kind) or "Fix this chart". */
+  auto?: { kind?: 'mark_switch' | 'fix'; from?: string; to?: string };
   assistant: string;
   /** How the turn ended as far as the chart is concerned. */
   outcome:
@@ -69,9 +69,11 @@ export function summarizeTurns(turns: Turn[]): TurnSummary[] {
       const notes = [CHART_NOTE[turn.outcome]];
       if (turn.restored?.length) notes.push(`hand edits put back because they were not declared: ${turn.restored.join(', ')}`);
       return {
-        user: turn.auto
-          ? `(I switched the mark from ${turn.auto.from} to ${turn.auto.to} using the controls.)`
-          : turn.user,
+        user: !turn.auto
+          ? turn.user
+          : turn.auto.kind === 'fix'
+            ? '(I pressed "Fix this chart".)'
+            : `(I switched the mark from ${turn.auto.from} to ${turn.auto.to} using the controls.)`,
         assistant: turn.assistant || '(no reply)',
         chart: notes.filter(Boolean).join('; ') || undefined,
       };

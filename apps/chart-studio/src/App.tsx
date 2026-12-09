@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { DataStatus, FormEditor, ResultFormat, type DataSourceState, type ParamsMap } from '@mito-forms/core';
+import type { Trigger } from './agent/protocol';
 import { runTurn } from './agent/runTurn';
 import { loadTurns, saveTurns, type Turn } from './agent/turnLog';
 import { AgentPanel, type Pending } from './components/AgentPanel';
@@ -120,6 +121,8 @@ export function App() {
   const [turns, setTurns] = useState<Turn[]>(() => loadTurns(datasetId));
   const [pending, setPending] = useState<Pending | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
+  // The chart as it was before a mark switch, kept on screen until the model has arranged the new one.
+  const [heldSpec, setHeldSpec] = useState<Spec | null>(null);
   const [autoArrange, setAutoArrange] = useState(() => localStorage.getItem(AUTO_ARRANGE_KEY) !== 'off');
   const inFlight = useRef<{ controller: AbortController; auto: boolean } | null>(null);
   // Async turns read the newest state through these, not the values captured when they started.
@@ -132,6 +135,7 @@ export function App() {
     setTurns(loadTurns(datasetId));
     setPending(null);
     setUndo(null);
+    setHeldSpec(null);
     // Switching dataset abandons a turn still in flight: its answer is about another dataset.
     return () => inFlight.current?.controller.abort();
   }, [datasetId]);
@@ -147,12 +151,18 @@ export function App() {
 
   /** Run one turn against the given chart state and apply whatever comes back. */
   const startTurn = useCallback(
-    async (message: string, chart: Pick<ChartState, 'spec' | 'editedPaths'>, markSwitch?: { from: string; to: string }) => {
+    async (message: string, chart: Pick<ChartState, 'spec' | 'editedPaths'>, trigger?: Trigger) => {
       if (!dataset || dataset.info.id !== datasetId) return;
       inFlight.current?.controller.abort();
       const controller = new AbortController();
-      inFlight.current = { controller, auto: !!markSwitch };
-      setPending(markSwitch ? { auto: true, text: 'Arranging the chart for the new mark…' } : { auto: false, text: message });
+      inFlight.current = { controller, auto: !!trigger };
+      setPending(
+        !trigger
+          ? { auto: false, text: message }
+          : { auto: true, text: trigger.type === 'fix' ? 'Fixing the chart…' : 'Arranging the chart for the new mark…' }
+      );
+      // Only a mark switch holds the old chart on screen; anything else shows the chart as it is.
+      if (trigger?.type !== 'mark_switch') setHeldSpec(null);
       try {
         const result = await runTurn(
           {
@@ -164,7 +174,7 @@ export function App() {
             spec: chart.spec,
             editedPaths: chart.editedPaths,
             turns: turnsRef.current,
-            trigger: markSwitch && { type: 'mark_switch', ...markSwitch },
+            trigger,
             latest: () => stateRef.current,
           },
           controller.signal
@@ -179,11 +189,12 @@ export function App() {
             releasedPaths: result.releasedPaths ?? [],
           });
           // Only a layout the person did not ask for in words gets an undo.
-          setUndo(markSwitch ? { turnId: result.turn.id, result: result.spec, previous: before } : null);
+          setUndo(trigger ? { turnId: result.turn.id, result: result.spec, previous: before } : null);
         }
         // An answer the person has already moved past is not worth a line in the conversation.
         if (result.turn.outcome !== 'superseded') commitTurns([...turnsRef.current, result.turn]);
         setPending(null);
+        setHeldSpec(null);
         inFlight.current = null;
       } catch {
         // Aborted: replaced by a newer turn, or the dataset changed. Whoever aborted owns the panel now.
@@ -201,7 +212,9 @@ export function App() {
       // A typed request in flight wins: its answer will be fitted to this edit when it lands.
       const chatBusy = inFlight.current !== null && !inFlight.current.auto;
       if (autoArrange && from !== to && !chatBusy) {
-        void startTurn('', { spec: next, editedPaths: union(editedPaths, paths) }, { from, to });
+        // Keep showing the chart from before the first switch until the arranged one is ready.
+        setHeldSpec(held => held ?? spec);
+        void startTurn('', { spec: next, editedPaths: union(editedPaths, paths) }, { type: 'mark_switch', from, to });
       }
     },
     [autoArrange, controls, editedPaths, spec, startTurn]
@@ -209,6 +222,11 @@ export function App() {
 
   const handleSend = useCallback(
     (message: string) => void startTurn(message, { spec, editedPaths }),
+    [editedPaths, spec, startTurn]
+  );
+
+  const handleFix = useCallback(
+    () => void startTurn('', { spec, editedPaths }, { type: 'fix' }),
     [editedPaths, spec, startTurn]
   );
 
@@ -295,10 +313,19 @@ export function App() {
               <div className="font-mono text-xs text-faint">{info.file}</div>
               <button
                 type="button"
+                onClick={handleFix}
+                disabled={!ready || pending !== null}
+                title="Ask the agent to find and correct what is wrong with this chart"
+                className="ml-auto cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
+              >
+                Fix this chart
+              </button>
+              <button
+                type="button"
                 aria-expanded={showSpec}
                 aria-controls="spec-panel"
                 onClick={() => setShowSpec(open => !open)}
-                className="ml-auto cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+                className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
               >
                 {showSpec ? 'Hide spec' : 'Show spec'}
               </button>
@@ -308,7 +335,7 @@ export function App() {
                 {loadError}
               </div>
             )}
-            {ready && <ChartView spec={spec} rows={dataset.rows} />}
+            {ready && <ChartView spec={heldSpec ?? spec} rows={dataset.rows} busy={pending?.auto ? pending.text : null} />}
             {showSpec && (
               <div id="spec-panel" className="flex-none">
                 <SpecPanel spec={spec} />

@@ -102,8 +102,13 @@ const isQuantitative = (channel: string) => `${channel}.type == 'quantitative'`;
 const isDiscrete = (channel: string) => oneOf(`${channel}.type`, ['nominal', 'ordinal', 'temporal']);
 
 export const CONDITIONS = {
-  /** One axis is a category or a date, the other a number: the number can be summarised. */
-  canAggregate: `(${isDiscrete(X)} && ${isQuantitative(Y)}) || (${isDiscrete(Y)} && ${isQuantitative(X)})`,
+  /**
+   * The number on one axis can be summarised: the other axis is a category, a date or binned
+   * ranges. Also true whenever an aggregate is already set, so it can always be seen and changed.
+   */
+  canAggregate:
+    `(${isDiscrete(X)} && ${isQuantitative(Y)}) || (${isDiscrete(Y)} && ${isQuantitative(X)})` +
+    ` || (${X}.bin && ${isQuantitative(Y)}) || ${X}.aggregate || ${Y}.aggregate`,
   xTemporal: `${X}.type == 'temporal'`,
   xQuantitative: isQuantitative(X),
   xBinned: `${isQuantitative(X)} && ${X}.bin`,
@@ -126,6 +131,8 @@ const options = (values: [string, string][]): InputOption[] =>
 /** The axis holding the number when the other axis is discrete; the target of aggregate and stack. */
 function measureAxis(spec: Spec): 'x' | 'y' {
   const { x, y } = spec.encoding;
+  // An axis that is already aggregated is the measure, whatever the other one holds.
+  if (x?.aggregate && !y?.aggregate) return 'x';
   if (y?.type === 'quantitative') return 'y';
   if (x?.type === 'quantitative') return 'x';
   return 'y';
