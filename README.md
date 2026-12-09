@@ -4,6 +4,7 @@
 
 [![Mito Forms CI](https://github.com/vlad-eroshin/mito-forms/actions/workflows/devBuild.yml/badge.svg)](https://github.com/vlad-eroshin/mito-forms/actions/workflows/devBuild.yml)
 [![@mito-forms/core on npm](https://img.shields.io/npm/v/%40mito-forms%2Fcore?label=%40mito-forms%2Fcore)](https://www.npmjs.com/package/@mito-forms/core)
+[![@mito-forms/shadcn on npm](https://img.shields.io/npm/v/%40mito-forms%2Fshadcn?label=%40mito-forms%2Fshadcn)](https://www.npmjs.com/package/@mito-forms/shadcn)
 [![@mito-forms/bulma on npm](https://img.shields.io/npm/v/%40mito-forms%2Fbulma?label=%40mito-forms%2Fbulma)](https://www.npmjs.com/package/@mito-forms/bulma)
 
 Mito Forms is a runtime that turns a declaration into a working UI. You describe forms, fieldsets, fields, their
@@ -82,23 +83,28 @@ More declarations and the UI they produce: [live Storybook](https://vlad-eroshin
 
 ## Install
 
+Install the core runtime and one adapter:
+
 ```bash
-npm install @mito-forms/core @mito-forms/bulma
+npm install @mito-forms/core @mito-forms/shadcn
 ```
 
-Pass a declaration and a component registry to `FormEditor`:
+Pass a declaration and the adapter's component registry to `FormEditor`:
 
 ```tsx
 import { FormEditor } from '@mito-forms/core';
-import { BULMA_REGISTRY } from '@mito-forms/bulma';
+import { SHADCN_REGISTRY } from '@mito-forms/shadcn';
 
 <FormEditor
   editorMetadata={basicEditor}
   initialData={{}}
   onChange={result => console.log(result)}
-  componentRegistry={BULMA_REGISTRY}
+  componentRegistry={SHADCN_REGISTRY}
 />;
 ```
+
+The same declaration renders with Bulma by swapping the adapter: install `@mito-forms/bulma` and pass
+`BULMA_REGISTRY` from it instead.
 
 ## How it works
 
@@ -114,7 +120,7 @@ import { BULMA_REGISTRY } from '@mito-forms/bulma';
 What follows from that design:
 
 - **Declarative.** Forms, tabs, fieldsets, list editors, and fields are plain data, fixed or generated at runtime.
-- **UI-kit agnostic.** Core logic is separate from rendering; adapters such as Bulma are independent packages.
+- **UI-kit agnostic.** Core logic is separate from rendering; adapters (shadcn/ui, Bulma) are independent packages.
 - **Self-contained state.** No Redux, Zustand, or Recoil; state lives in the editor, with reducers you can supply.
 - **Extensible.** Register custom field types, validators, and decorators for field, fieldset, and form layout.
 - **Typed.** Written in TypeScript; declarations are checked and auto-completed in the editor.
@@ -169,10 +175,13 @@ Disable field if user indicated that he has a car
 
 ## Packages
 
-| Package                            | What it is                                                              |
-| :--------------------------------- | :---------------------------------------------------------------------- |
-| [`@mito-forms/core`](libs/core)    | UI-kit-agnostic runtime: registry, state, expressions, data binding     |
-| [`@mito-forms/bulma`](libs/bulma)  | [Bulma](https://bulma.io/) adapter: inputs, layouts, tabs, list editors |
+The core runtime plus two adapters. Pick the adapter that matches your UI kit, or write your own registry.
+
+| Package                              | What it is                                                                                                      |
+| :----------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
+| [`@mito-forms/core`](libs/core)      | UI-kit-agnostic runtime: registry, state, expressions, data binding                                             |
+| [`@mito-forms/shadcn`](libs/shadcn)  | [shadcn/ui](https://ui.shadcn.com/) and Tailwind CSS adapter: inputs, layouts, tabs, list editors                |
+| [`@mito-forms/bulma`](libs/bulma)    | [Bulma](https://bulma.io/) adapter: inputs, layouts, tabs, list editors                                         |
 
 ## Development
 
@@ -185,11 +194,19 @@ pnpm run build
 This will:
 
 - Build `libs/core`
+- Build `libs/shadcn`
 - Build `libs/bulma`
 
 ### Developing locally
 
-You can start a Storybook server for the Bulma package:
+Each adapter has its own Storybook. For shadcn (port 6007):
+
+```bash
+cd libs/shadcn
+pnpm run storybook
+```
+
+For Bulma (port 6006):
 
 ```bash
 cd libs/bulma
