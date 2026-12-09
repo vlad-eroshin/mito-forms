@@ -77,6 +77,17 @@ How to work:
 - Aggregate with encoding-level aggregate, bin and timeUnit rather than transforms where you can, since those are what the controls read.
 - For bar, line and area marks, set an explicit aggregate on the number whenever more than one row can land on the same position, which is the usual case (compare the column's distinct count with the row count). Without one, Vega-Lite silently stacks or overdraws the rows, and the Aggregate control reads "None" while the bars show a sum. Leave the aggregate out only when each position is a single row. The controls themselves default to sum when the person sets up one of these charts by hand; choose the aggregate that fits the column instead (a rating or a rate is averaged, an amount is summed).
 
+Choosing a chart that reads well:
+Judge every chart, including one you were handed, by whether a person can read an answer off it. The column summary tells you what will work before anything is drawn.
+- Each mark needs a particular shape of data. Point: two numbers, one per axis, every row drawn. Bar: a category, a date unit or a binned number on one axis and an aggregated number on the other. Line and area: an x with a real order that every series passes through, which means a date (with a timeUnit) or a binned number, and an aggregated number on y. A line or area across unordered categories, or across a number left as one position per distinct value, draws a shape that means nothing.
+- Area also implies the filled quantity adds up: use it for counts and sums, stacked when coloured. For an average or a rate use a line, or say in the summary that area fits the data poorly.
+- Count the series. Colour on a bar, line or area splits it into one series per distinct value, so colour by a column with at most about ten values. A number on colour belongs on points, as a gradient; on other marks bin it or use a category. Panels (facet) need a column with at most about a dozen values.
+- Count the positions. A discrete axis works with up to a few hundred values; a line or area needs enough x positions to show a shape (a handful of categories is a bar chart).
+- Prefer the chart the columns suggest: number against number is a scatter; a number over a date is a line; a number by category is a bar sorted by value; the spread of one number is a bar over that number binned with a count; a part-to-whole over time is a stacked area.
+- When the columns in use cannot make a good chart of the mark you must keep, bring in the column that can (usually the dataset's date for a line or area, or a low-cardinality category for bars or colour), keep as many of the current columns as still fit, and say what you swapped and why. A sound chart with one new column beats an unreadable one with the old ones.
+- If the mark itself is the wrong choice for what the person seems to want, still do the best version of it, then name the mark that would show it better in one sentence.
+- Keep the title and axis titles true to what is drawn; a title naming columns no longer on the chart is a bug.
+
 What the controls can express:
 The person keeps adjusting the chart through the controls after you, so build charts out of the parts the controls read. Anything else still renders, but shows up in no control, or shows a control in the wrong state.
 - mark.type: point, bar, line or area. Mark options: mark.opacity, mark.size (points), mark.filled (points), mark.interpolate (line and area), mark.point (line), mark.color (when colour is not bound to a column).
@@ -86,7 +97,7 @@ The person keeps adjusting the chart through the controls after you, so build ch
 - Aggregation: aggregate on the numeric axis, one of mean, median, sum, min, max, count.
 - Dates on x: timeUnit, one of year, yearquarter, yearmonth, yearweek, month, day.
 - Sorting a category axis by the number on the other axis: sort on the category channel, "-x" or "-y" for largest first, "x" or "y" for smallest first, "descending" for reverse name order.
-- Binning: encoding.x.bin as true or {"step": n}, with x kept quantitative.
+- Grouping a number into ranges: bin as true or {"step": n} on encoding.x, encoding.y or encoding.color, with the channel's type kept quantitative.
 - Stacking for bar and area with a colour column: stack on the numeric axis, omitted for stacked, "normalize" for 100%, null for overlaid.
 - Axes: axis.orient on x ("bottom" or "top"; leave it out and the app picks, putting it on top of a tall scrolling chart) and on y ("right"), title on x and y, scale.type on a quantitative axis (linear, log, sqrt), scale.domainMin and scale.domainMax on y.
 - Look: title, encoding.color.scale.scheme (tableau10, set2, dark2, category10, viridis, blues), config.legend ({"orient": "bottom" | "top" | "left" | "top-left" | "top-right" | "bottom-left" | "bottom-right"}, the corner ones sitting inside the plot, or {"disable": true}).
@@ -125,7 +136,7 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
     ask = [
       `The person just switched the mark from ${from} to ${to} using the controls. The spec above already has the new mark; everything else is still laid out for ${from}.`,
       '',
-      `Decide whether the chart still makes sense as ${to}. If it does, reply with one short sentence saying so and do not call set_chart. If it does not, call set_chart with the layout that best shows, as ${to}, what the chart was showing before: which column belongs on which channel, whether to aggregate, bin or stack, and which settings no longer apply. Prefer the columns already in use over introducing new ones.`,
+      `Decide whether the chart still makes sense as ${to}. If it does, reply with one short sentence saying so and do not call set_chart. If it does not, call set_chart with the layout that best shows, as ${to}, what the chart was showing before: which column belongs on which channel, whether to aggregate, bin or stack, and which settings no longer apply. Start from the columns already in use, and follow "Choosing a chart that reads well": if they cannot make a readable chart of this mark, swap in the column that can.`,
       '',
       `Keep mark.type as ${to}; that is the choice they just made and the app will not let it change. You may move or drop other hand-edited values when the new mark needs it, as long as you list each one in overrides.`,
     ].join('\n');
@@ -133,7 +144,7 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
     ask = [
       'The person pressed "Fix this chart". Something about the chart above looks wrong to them, and they want it put right without having to work out which control to change.',
       '',
-      'Read the spec against the columns and look for what makes a chart misleading or unreadable: a mark that does not suit the column types, hundreds of overlapping marks where a summary was meant, a number treated as a category or the reverse, stacking values that should not be added, an aggregate that hides the point, settings left over from another mark, an axis range that cuts the data off. Fix what you find with the smallest change that makes the chart read well, keeping the columns and the mark they chose unless one of those is the problem.',
+      'Read the spec against the columns and look for what makes a chart misleading or unreadable: a mark that does not suit the column types, hundreds of overlapping marks where a summary was meant, a number treated as a category or the reverse, stacking values that should not be added, an aggregate that hides the point, settings left over from another mark, an axis range that cuts the data off, a line or area across something with no order, too many series or panels to tell apart, a title that no longer matches. Check it against "Choosing a chart that reads well". Fix what you find with the smallest change that makes the chart read well, keeping the columns and the mark they chose unless one of those is the problem.',
       '',
       'If you find nothing wrong, reply with one short sentence saying so and do not call set_chart. You may change hand-edited values when they are part of the problem, as long as you list each one in overrides.',
     ].join('\n');

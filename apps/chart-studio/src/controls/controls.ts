@@ -98,6 +98,8 @@ const X = '_CONTEXT.encoding.x';
 const Y = '_CONTEXT.encoding.y';
 const MARK = '_CONTEXT.mark.type';
 const oneOf = (expr: string, values: string[]) => `contains(\`${JSON.stringify(values)}\`, ${expr})`;
+/** The JMESPath library reads a bare `!a.b` as `(!a).b`, which is always null; the brackets are required. */
+const not = (expr: string) => `!(${expr})`;
 const isQuantitative = (channel: string) => `${channel}.type == 'quantitative'`;
 const isDiscrete = (channel: string) => oneOf(`${channel}.type`, ['nominal', 'ordinal', 'temporal']);
 
@@ -108,7 +110,8 @@ export const CONDITIONS = {
    */
   canAggregate:
     `(${isDiscrete(X)} && ${isQuantitative(Y)}) || (${isDiscrete(Y)} && ${isQuantitative(X)})` +
-    ` || (${X}.bin && ${isQuantitative(Y)}) || ${X}.aggregate || ${Y}.aggregate`,
+    ` || (${X}.bin && ${isQuantitative(Y)}) || (${Y}.bin && ${isQuantitative(X)})` +
+    ` || ${X}.aggregate || ${Y}.aggregate`,
   /** A category on one axis and a number on the other: the categories can be ordered by the number. */
   canSort:
     `(${oneOf(`${X}.type`, ['nominal', 'ordinal'])} && ${isQuantitative(Y)})` +
@@ -116,10 +119,8 @@ export const CONDITIONS = {
   hasX: `${X}.field || ${X}.aggregate`,
   hasY: `${Y}.field || ${Y}.aggregate`,
   xTemporal: `${X}.type == 'temporal'`,
-  xQuantitative: isQuantitative(X),
-  xBinned: `${isQuantitative(X)} && ${X}.bin`,
-  xContinuousScale: `${isQuantitative(X)} && !${X}.bin`,
-  yQuantitative: isQuantitative(Y),
+  xContinuousScale: `${isQuantitative(X)} && ${not(`${X}.bin`)}`,
+  yQuantitative: `${isQuantitative(Y)} && ${not(`${Y}.bin`)}`,
   canStack: `${oneOf(MARK, ['bar', 'area'])} && _CONTEXT.encoding.color.field`,
   pointLike: oneOf(MARK, ['point', 'circle']),
   isPoint: `${MARK} == 'point'`,
@@ -128,9 +129,9 @@ export const CONDITIONS = {
   colorBound: '_CONTEXT.encoding.color.field',
   /** Anything that draws a legend: colour or size bound to a column. */
   hasLegend: '_CONTEXT.encoding.color.field || _CONTEXT.encoding.size.field',
-  sizeUnbound: `${oneOf(MARK, ['point', 'circle'])} && !_CONTEXT.encoding.size.field`,
+  sizeUnbound: `${oneOf(MARK, ['point', 'circle'])} && ${not('_CONTEXT.encoding.size.field')}`,
   faceted: '_CONTEXT.encoding.facet.field',
-  colorUnbound: '!_CONTEXT.encoding.color.field',
+  colorUnbound: not('_CONTEXT.encoding.color.field'),
 };
 
 // --- Helpers -------------------------------------------------------------------------------------
@@ -143,8 +144,9 @@ function measureAxis(spec: Spec): 'x' | 'y' {
   const { x, y } = spec.encoding;
   // An axis that is already aggregated is the measure, whatever the other one holds.
   if (x?.aggregate && !y?.aggregate) return 'x';
-  if (y?.type === 'quantitative') return 'y';
-  if (x?.type === 'quantitative') return 'x';
+  // A binned axis holds ranges, not the number being measured.
+  if (y?.type === 'quantitative' && !y.bin) return 'y';
+  if (x?.type === 'quantitative' && !x.bin) return 'x';
   return 'y';
 }
 
@@ -250,6 +252,51 @@ const SCALE_TYPES: [string, string][] = [
 // --- The declaration -----------------------------------------------------------------------------
 
 /**
+ * Grouping a number into ranges, offered wherever a numeric column sits on x, y or colour.
+ *
+ * It is offered by what the column is in the data, not by how the spec currently types it, so a
+ * number the model turned into categories can still be grouped. An aggregated channel has no
+ * column values left to group.
+ */
+function binControls(channel: 'x' | 'y' | 'color', label: string, numeric: string[]): Control[] {
+  const at = `_CONTEXT.encoding.${channel}`;
+  const canBin = `${oneOf(`${at}.field`, numeric)} && ${not(`${at}.aggregate`)}`;
+  const path = `encoding.${channel}`;
+  const name = `bin${channel[0].toUpperCase()}${channel.slice(1)}`;
+  return [
+    custom({
+      name,
+      fieldset: 'shape',
+      path: () => `${path}.bin`,
+      render: canBin,
+      field: { type: 'switch', label: `Group ${label} into ranges` },
+      read: spec => !!spec.encoding[channel]?.bin,
+      write: (spec, value) => {
+        if (!value) return setPath(spec, `${path}.bin`, undefined);
+        // Ranges need a number, and a binned channel has no continuous scale type or sort of its own.
+        let next = setPath(spec, `${path}.type`, 'quantitative');
+        next = setPath(next, `${path}.scale.type`, undefined);
+        next = setPath(next, `${path}.sort`, undefined);
+        return setPath(next, `${path}.bin`, true);
+      },
+    }),
+    custom({
+      name: `${name}Step`,
+      fieldset: 'shape',
+      path: () => `${path}.bin.step`,
+      render: `${canBin} && ${at}.bin`,
+      field: { type: 'number', label: `${label[0].toUpperCase()}${label.slice(1)} range size`, placeHolderText: 'auto', minValue: 0 },
+      read: spec => {
+        const bin = spec.encoding[channel]?.bin;
+        return (typeof bin === 'object' && bin !== null && bin.step) || null;
+      },
+      write: (spec, value) =>
+        setPath(spec, `${path}.bin`, typeof value === 'number' && value > 0 ? { step: value } : true),
+    }),
+  ];
+}
+
+/**
  * Every chart control the runtime knows. Which ones are visible is decided by the conditions
  * alone, so the panel reshapes itself as the spec changes, whoever changed it.
  *
@@ -257,6 +304,7 @@ const SCALE_TYPES: [string, string][] = [
  * type. What the dropdowns list comes from the `columns` data source, not from here.
  */
 export function buildControls(schema: ColumnSchema[]): Control[] {
+  const numeric = schema.filter(column => column.type === 'quantitative').map(column => column.name);
   return [
     // Chart: always present.
     declared({
@@ -422,32 +470,9 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
         return setPath(spec, `encoding.${categoryAxis(spec)}.sort`, sort);
       },
     }),
-    custom({
-      name: 'binX',
-      fieldset: 'shape',
-      path: () => 'encoding.x.bin',
-      render: CONDITIONS.xQuantitative,
-      field: { type: 'switch', label: 'Bin X' },
-      read: spec => !!spec.encoding.x?.bin,
-      write: (spec, value) => {
-        // A binned axis has no continuous scale type of its own.
-        const cleared = value ? setPath(spec, 'encoding.x.scale.type', undefined) : spec;
-        return setPath(cleared, 'encoding.x.bin', value ? true : undefined);
-      },
-    }),
-    custom({
-      name: 'binStep',
-      fieldset: 'shape',
-      path: () => 'encoding.x.bin.step',
-      render: CONDITIONS.xBinned,
-      field: { type: 'number', label: 'Bin step', placeHolderText: 'auto', minValue: 0 },
-      read: spec => {
-        const bin = spec.encoding.x?.bin;
-        return (typeof bin === 'object' && bin.step) || null;
-      },
-      write: (spec, value) =>
-        setPath(spec, 'encoding.x.bin', typeof value === 'number' && value > 0 ? { step: value } : true),
-    }),
+    ...binControls('x', 'X', numeric),
+    ...binControls('y', 'Y', numeric),
+    ...binControls('color', 'colour', numeric),
     custom({
       name: 'stack',
       fieldset: 'shape',
@@ -710,6 +735,7 @@ export function withDefaultAggregate(before: Spec, after: Spec): Spec {
     before.mark.type !== after.mark.type ||
     before.encoding.x?.field !== after.encoding.x?.field ||
     before.encoding.y?.field !== after.encoding.y?.field ||
-    !!before.encoding.x?.bin !== !!after.encoding.x?.bin;
+    !!before.encoding.x?.bin !== !!after.encoding.x?.bin ||
+    !!before.encoding.y?.bin !== !!after.encoding.y?.bin;
   return reshaped ? setPath(after, `encoding.${measure}.aggregate`, 'sum') : after;
 }
