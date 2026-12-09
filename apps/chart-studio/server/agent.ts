@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { AgentError, AgentErrorKind, AgentRequest, AgentResponse, Override } from '../src/agent/protocol';
-import { fakeModel } from './fakeModel';
-import { buildMessages, buildSystemPrompt, SET_CHART_TOOL } from './prompt';
+import { fakeModel } from './fakeModel.js';
+import { buildMessages, buildSystemPrompt, SET_CHART_TOOL } from './prompt.js';
 
 export type AgentEnv = {
   ANTHROPIC_API_KEY?: string;

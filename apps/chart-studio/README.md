@@ -75,6 +75,7 @@ src/
   agent/         the wire protocol, validation, hand-edit enforcement, the failure log
   components/    chart view, agent panel, spec panel
 server/          the agent function, its prompt and tool schema, the offline stand-in
+api/             the Vercel Function entry for the agent function
 ```
 
 **One state object: the spec.** The chart is `vegaEmbed(spec)`. The control panel is a Mito Forms declaration rendered *over* the spec — it reads its values from the spec on every render and writes patches back. It holds no copy of its own, so the controls and the chart cannot drift apart.
@@ -133,7 +134,21 @@ Each dataset keeps its own chart and conversation in `localStorage`, so a reload
 
 ## Deploying
 
-The agent function is host-agnostic: a `Request -> Response` handler with no Node built-ins in its path. Point a serverless route at `/api/agent` to `handleAgentRequest` from `server/agent.ts`, pass `ANTHROPIC_API_KEY` and optionally `CHART_STUDIO_MODEL` as environment variables, and serve the Vite build as static files.
+The agent function is host-agnostic: a `Request -> Response` handler with no Node built-ins in its path. The page calls it at `/api/agent` on its own origin.
+
+### Vercel
+
+The app is set up to deploy as one Vercel project that serves both the page and the function. `vercel.json` holds the build settings and `api/agent.ts` exposes the handler as a Vercel Function.
+
+1. Import the repository in Vercel and set the project's **Root Directory** to `apps/chart-studio`.
+2. Add the environment variable `ANTHROPIC_API_KEY`, and optionally `CHART_STUDIO_MODEL`.
+3. Deploy. Pushes to the production branch redeploy.
+
+The deployed endpoint is public and spends your key. Put a spending limit on the key and a rate-limit rule on `/api/agent` in the project's firewall settings before sharing the link.
+
+### Elsewhere
+
+Point a serverless route at `/api/agent` to `handleAgentRequest` from `server/agent.ts`, pass the same environment variables, and serve the Vite build as static files.
 
 ## Not here
 
