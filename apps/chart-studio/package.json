@@ -11,7 +11,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@a2ui/react": "^0.17.0",
+    "@a2ui/web_core": "0.17.0",
     "@anthropic-ai/sdk": "^1.18.0",
+    "@mito-forms/a2ui-catalog": "workspace:*",
     "@mito-forms/core": "workspace:*",
     "@mito-forms/shadcn": "workspace:*",
     "ajv": "^8.20.0",
@@ -21,7 +24,8 @@
     "vega": "^5.33.0",
     "vega-datasets": "^2.11.0",
     "vega-embed": "^6.29.0",
-    "vega-lite": "^5.23.0"
+    "vega-lite": "^5.23.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@tailwindcss/vite": "~4.1.11",
