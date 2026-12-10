@@ -1,0 +1,73 @@
+{
+  "name": "@mito-forms/a2ui-catalog",
+  "version": "0.1.0-alpha",
+  "description": "A forms catalog for A2UI: fieldsets, conditional fields, editable lists and richer inputs, rendered with mito-forms' shadcn/ui components by the official A2UI React renderer.",
+  "keywords": [
+    "a2ui",
+    "a2ui-catalog",
+    "generative-ui",
+    "agent-ui",
+    "forms",
+    "shadcn",
+    "react",
+    "mito-forms"
+  ],
+  "homepage": "https://github.com/vlad-eroshin/mito-forms/tree/main/libs/a2ui-catalog#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vlad-eroshin/mito-forms.git",
+    "directory": "libs/a2ui-catalog"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./definition": {
+      "types": "./dist/definition.d.ts",
+      "default": "./dist/definition.js"
+    },
+    "./catalog.json": "./catalog.json"
+  },
+  "files": [
+    "dist",
+    "catalog.json"
+  ],
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "test": "vitest run",
+    "generate": "UPDATE_CATALOG=1 vitest run src/definition.test.ts"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@a2ui/react": "^0.17.0",
+    "@a2ui/web_core": "^0.17.0",
+    "@mito-forms/core": "workspace:*",
+    "@mito-forms/shadcn": "workspace:*",
+    "zod": "^3.25.76"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.11",
+    "@types/react": "^19.0.11",
+    "@types/react-dom": "^19.0.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.2.4"
+  },
+  "turbo": {
+    "outputs": [
+      "dist/**"
+    ]
+  }
+}
