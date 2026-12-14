@@ -1,4 +1,5 @@
 import type { AgentRequest, AgentResponse } from '../src/agent/protocol';
+import { toHeatmap } from '../src/spec/heatmap.js';
 
 /**
  * A stand-in for the model, used when CHART_STUDIO_MODEL=fake. It lets the whole turn pipeline
@@ -6,6 +7,7 @@ import type { AgentRequest, AgentResponse } from '../src/agent/protocol';
  *
  * It understands a handful of phrases and nothing else:
  *   "bar" / "line" / "area" / "point"  switch the mark
+ *   "heatmap"                           lays the chart out as a heatmap
  *   "broken"                            sends a spec with an unknown field, then repairs it
  *   "hopeless"                          sends a broken spec even on the retry
  *   "filter"                            shows a filter panel for the first number and category columns
@@ -32,6 +34,9 @@ export function fakeModel(request: AgentRequest): AgentResponse {
   if (request.trigger) {
     return { ...base, text: 'The chart already works; no change needed.' };
   }
+  if (text.includes('heatmap')) {
+    return { ...base, text: 'Laid the chart out as a heatmap.', setChart: { spec: toHeatmap(request.spec), overrides: [] } };
+  }
   const mark = ['bar', 'line', 'area', 'point'].find(m => text.includes(m));
   if (mark) {
     return {
@@ -40,7 +45,7 @@ export function fakeModel(request: AgentRequest): AgentResponse {
       setChart: { spec: { ...request.spec, mark: { ...request.spec.mark, type: mark } }, overrides: [] },
     };
   }
-  return { ...base, text: 'The fake model only understands mark names, "broken" and "hopeless".' };
+  return { ...base, text: 'The fake model only understands mark names, "heatmap", "filter", "broken" and "hopeless".' };
 }
 
 function fakeFilterMessages(request: AgentRequest, bad: boolean): unknown[] {

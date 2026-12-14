@@ -23,7 +23,7 @@ const OUTCOME_NOTE: Partial<Record<Turn['outcome'], { text: string; tone: 'ok' |
 /** What the panel shows while a turn is running. */
 export type Pending = { text: string; auto: boolean };
 
-const MARK_NAME: Record<string, string> = { point: 'Point', bar: 'Bar', line: 'Line', area: 'Area' };
+const MARK_NAME: Record<string, string> = { point: 'Point', bar: 'Bar', line: 'Line', area: 'Area', rect: 'Heatmap' };
 const markName = (mark: string) => MARK_NAME[mark] ?? mark;
 
 const TONE = {
