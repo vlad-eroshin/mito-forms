@@ -14,6 +14,13 @@ state, and reports the edited result.
 Because the UI is data rather than hand-written JSX, it can be stored, versioned, sent from a server, or generated at
 runtime, and the same declaration renders with any component set you register.
 
+There are two ways in:
+
+- **Your own declarations.** Write the metadata, or generate it, and render it with `FormEditor` and an adapter
+  (shadcn/ui or Bulma). This is what most of this page describes.
+- **An agent's UI, over [A2UI](https://a2ui.org).** [`@mito-forms/a2ui-catalog`](libs/a2ui-catalog) offers the same
+  shadcn/ui inputs to an agent as an A2UI catalog. See [Agent-authored forms](#agent-authored-forms-a2ui).
+
 ## Quick look
 
 <table>
@@ -173,6 +180,24 @@ Disable field if user indicated that he has a car
 - [JMESPath Tutorial](https://jmespath.org/tutorial.html)
 - [JMESPath Examples](https://jmespath.org/examples.html)
 
+## Agent-authored forms (A2UI)
+
+[A2UI](https://a2ui.org) is a protocol in which an agent describes a UI as messages and a renderer draws it from a
+catalog of components both sides agree on. [`@mito-forms/a2ui-catalog`](libs/a2ui-catalog) is such a catalog for forms.
+It plugs into the official React renderer (`@a2ui/react`) and draws with the `@mito-forms/shadcn` inputs.
+
+- **Structure:** `Form`, `FieldSet`, `When` (fields shown only when a condition holds), `Row`, `Note`, `Button`.
+- **Inputs:** text, number, slider, switch, select, segmented, radio, check and switch lists, a multi-select dropdown,
+  and number and date range fields with a histogram to brush.
+- **Lists:** `ListEditor`, rows the user adds and removes.
+- **For the agent:** `catalog.json` (a JSON Schema for every component and function, plus instructions) and
+  `catalogPrompt()`, a compact reference to put in a prompt.
+
+It does not use `FormEditor` or the declaration format above: the agent's messages take the declaration's place, and
+A2UI's own data model and functions take the place of form state and `!{...}` expressions. Only the inputs are shared.
+
+The package is alpha and not yet on npm. See its [README](libs/a2ui-catalog) for the renderer setup.
+
 ## Showcase: Chart Studio
 
 **[apps/chart-studio](apps/chart-studio)** — a model emits a Vega-Lite spec, Mito Forms gives you real
@@ -189,19 +214,24 @@ echo 'CHART_STUDIO_MODEL=fake' > apps/chart-studio/.env.local   # no API key nee
 pnpm --filter @mito-forms/chart-studio dev
 ```
 
+It uses both ways in. The chart controls are a declaration rendered by `FormEditor`. The strip of filters above the
+chart is designed by the model for each dataset and arrives as A2UI messages, drawn with the catalog.
+
 See the [Chart Studio README](apps/chart-studio) for the architecture, the agent contract, and how hand
 edits are protected from the model.
 
 ## Packages
 
-The core runtime plus two adapters. Pick the adapter that matches your UI kit, or write your own registry.
+The core runtime, two adapters and the A2UI catalog. Pick the adapter that matches your UI kit, or write your own
+registry.
 
 | Package                              | What it is                                                                                                      |
 | :----------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
 | [`@mito-forms/core`](libs/core)      | UI-kit-agnostic runtime: registry, state, expressions, data binding                                             |
 | [`@mito-forms/shadcn`](libs/shadcn)  | [shadcn/ui](https://ui.shadcn.com/) and Tailwind CSS adapter: inputs, layouts, tabs, list editors                |
 | [`@mito-forms/bulma`](libs/bulma)    | [Bulma](https://bulma.io/) adapter: inputs, layouts, tabs, list editors                                         |
-| [`chart-studio`](apps/chart-studio)  | Demo app (not published): agent-driven Vega-Lite editing on the shadcn adapter                                   |
+| [`@mito-forms/a2ui-catalog`](libs/a2ui-catalog) | [A2UI](https://a2ui.org) v1.0 forms catalog for the official React renderer, on the shadcn inputs (alpha, not yet published) |
+| [`chart-studio`](apps/chart-studio)  | Demo app (not published): agent-driven Vega-Lite editing on the shadcn adapter and the A2UI catalog                                 |
 
 ## Development
 
@@ -216,6 +246,7 @@ This will:
 - Build `libs/core`
 - Build `libs/shadcn`
 - Build `libs/bulma`
+- Build `libs/a2ui-catalog`
 - Type-check and build `apps/chart-studio`
 
 ### Developing locally

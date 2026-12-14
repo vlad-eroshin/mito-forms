@@ -2,7 +2,7 @@
 
 A demo app for [Mito Forms](../../README.md). A model emits a [Vega-Lite](https://vega.github.io/vega-lite/) spec; Mito Forms gives you real controls over it.
 
-Ask for a chart in plain language, then adjust it by moving controls instead of asking again.
+Ask for a chart in plain language, then adjust it by moving controls instead of asking again. Above the chart sits a strip of filters the model chose for the dataset, which you narrow by brushing a histogram or ticking values.
 
 ## Why it exists
 
@@ -33,7 +33,7 @@ The app runs on <http://localhost:5183>.
 echo 'CHART_STUDIO_MODEL=fake' > apps/chart-studio/.env.local
 ```
 
-A stand-in model that understands mark names (`bar`, `line`, `area`, `point`) plus two words for exercising the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
+A stand-in model that understands mark names (`bar`, `line`, `area`, `point`) and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
 
 ### With a real model
 
@@ -65,6 +65,8 @@ Switch the mark from bar to line and the panel reshapes itself. Nobody regenerat
 
 **The model owns the spec.** It decides what the chart should be. It does not author controls, and it never writes a predicate while you drag something.
 
+**The model designs the filters.** Which columns are worth filtering depends on the dataset, so here the split goes the other way: the model picks the filters and lays out the panel, and the app only draws it. See [Filters](#filters).
+
 ## How it is put together
 
 ```
@@ -72,6 +74,8 @@ src/
   spec/          the Vega-Lite spec — the single source of truth
   data/          dataset loading and column-schema derivation
   controls/      the control list, the declaration built from it, the component registry
+  filters/       the filter data model, applying it to rows, the checks on a panel from the model
+  a2ui/          the A2UI surface for the filter strip, and the catalog gallery at /?a2ui
   agent/         the wire protocol, validation, hand-edit enforcement, the failure log
   components/    chart view, agent panel, spec panel
 server/          the agent function, its prompt and tool schema, the offline stand-in
@@ -114,13 +118,34 @@ flowchart TD
 
 The declaration is built once per dataset, from the column schema. After that nothing regenerates it: every change, yours or the model's, lands in the spec, and the panel re-reads its values and re-evaluates its conditions from there.
 
+## Filters
+
+A collapsible strip above the chart holds one filter per column: a histogram over a two-thumb slider for numbers and dates, a dropdown with a tick per value for categories. Editing one filters the chart's rows at once, with no agent turn.
+
+The strip is an [A2UI](https://a2ui.org) v1.0 surface drawn with [`@mito-forms/a2ui-catalog`](../../libs/a2ui-catalog), not a Mito Forms declaration:
+
+1. The browser tells the agent which catalog it can render: the catalog id and a compact reference built from `catalog.json`.
+2. The model calls `set_filters` with `createSurface`, `updateDataModel` and `updateComponents` messages for the surface `filters`.
+3. The browser validates them with strict A2UI validation, then checks that the data model is a set of filters for this dataset and that every filter has an input bound to it. A rejected panel goes back to the model once.
+4. Edits land in the surface's data model. The panel and its values are kept per dataset across reloads.
+
+The model designs the panel. The app fixes only the data model at `/filters`: `range` on numbers, `dateRange` on dates (whole days) and `oneOf` on categories. It also supplies the histogram bin counts.
+
+- A filter at its column's full range, or with every value ticked, counts as off, so a freshly opened panel drops no rows. **Show all rows** opens every filter back up.
+- **＋ Add filter** adds your own filter on a column you pick, with no agent turn.
+- The model's filters carry a "set by model" mark, as the chart controls do. Editing one makes it yours and the mark goes. Each turn tells the model which filters are yours, with a rule to keep them unless the request says otherwise.
+
+Rows are filtered in the browser before they reach the chart, so the spec stays free of filter transforms and "Show spec" does not show the filters.
+
+The catalog's sample surface, with every component, renders at `/?a2ui`.
+
 ## The agent contract
 
-One tool, `set_chart`, taking a complete spec, a one-line summary for the user, and a list of declared overrides. The model receives a summary of each column (type, distinct count, range, missing count and five sample values) — never the rows — plus the current spec, the paths you have edited by hand, and a condensed log of earlier turns. Only the current spec travels, so a long conversation does not grow the request.
+Two tools. `set_filters` is described [above](#filters). `set_chart` takes a complete spec, a one-line summary for the user, and a list of declared overrides. The model receives a summary of each column (type, distinct count, range, missing count and five sample values) — never the rows — plus the current spec, the paths you have edited by hand, and a condensed log of earlier turns. Only the current spec travels, so a long conversation does not grow the request.
 
 Three things can start a turn besides typing:
 
-- **`suggest`** — a dataset opened for the first time asks for a good starting chart. Asked once per dataset.
+- **`suggest`** — a dataset opened for the first time asks for a good starting chart and three to five filters, all wide open. Asked once per dataset.
 - **`mark_switch`** — you changed the mark in the controls, and the model is asked to rearrange the encodings to suit.
 - **`fix`** — "Fix this chart": the model is asked to find what is wrong and correct it.
 
@@ -176,12 +201,14 @@ The most useful output of this demo is the list of things the model got wrong, s
 | `repair_failed` | the repair failed too; the chart was left alone |
 | `undeclared_override` | the model changed a hand-edited value without declaring it |
 | `request_failed` | the turn produced no answer |
+| `filters_rejected` | a filter panel failed validation and went back for repair |
+| `filter_repair_failed` | the repaired panel failed too; no panel was shown |
 
 Entries go to `localStorage` and, in development, append to `failure-log.jsonl` next to the app.
 
 ## Datasets
 
-Four from [`vega-datasets`](https://github.com/vega/vega-datasets), each exercising something different:
+Nine from [`vega-datasets`](https://github.com/vega/vega-datasets), each exercising something different:
 
 | Dataset | What it is for |
 | :------ | :------------- |
@@ -189,8 +216,13 @@ Four from [`vega-datasets`](https://github.com/vega/vega-datasets), each exercis
 | `penguins.json` | a clean scatter with three species; the happy path |
 | `seattle-weather.csv` | temporal data, which forces time-unit and date-sort controls |
 | `movies.json` | messy — nulls and a high-cardinality title column |
+| `gapminder.json` | countries every five years: population, life expectancy, fertility |
+| `stocks.csv` | monthly share prices of five companies; a multi-series line |
+| `birdstrikes.csv` | ten thousand rows with a date and several category columns; good for trying filters |
+| `disasters.csv` | deaths by kind and year; includes an "All natural disasters" total, so summing every kind double-counts |
+| `unemployment-across-industries.json` | monthly counts by industry; a stacked area |
 
-Each dataset keeps its own chart and conversation in `localStorage`, so a reload brings back the chart the conversation was about.
+Each dataset keeps its own chart, conversation and filters in `localStorage`, so a reload brings back the chart the conversation was about. **Start over**, beside the dataset picker, forgets all three for that dataset and lets the agent set it up again.
 
 ## Deploying
 
@@ -212,7 +244,7 @@ Point a serverless route at `/api/agent` to `handleAgentRequest` from `server/ag
 
 ## Not here
 
-Persistence beyond the browser, accounts, sharing, multiple charts at once, export beyond copying the spec, a mobile layout. This is a demonstration of an idea, not a product.
+Removing a single filter from the strip, filters on category columns with more than 24 distinct values, typing a date, histograms that follow the other filters. Persistence beyond the browser, accounts, sharing, multiple charts at once, export beyond copying the spec, a mobile layout. This is a demonstration of an idea, not a product.
 
 ## Licence
 

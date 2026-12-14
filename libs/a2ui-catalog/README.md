@@ -65,6 +65,17 @@ import { createMitoCatalogDefinition } from '@mito-forms/a2ui-catalog/definition
 const document = createMitoCatalogDefinition().toJson();
 ```
 
+The whole document is long. `catalogPrompt()` turns it into a compact reference for a prompt: one line
+per component with its properties, then the functions and the instructions. It has no React in it
+either:
+
+```ts
+import { catalogPrompt } from '@mito-forms/a2ui-catalog/prompt';
+import catalog from '@mito-forms/a2ui-catalog/catalog.json';
+
+const reference = catalogPrompt(catalog);
+```
+
 `catalog.json` is generated from `src/definition.ts`. After changing the definition run
 `pnpm generate`; a test fails while the two differ.
 
@@ -84,6 +95,8 @@ Studio renders it at `/?a2ui`. A conditional field looks like this:
 
 ## Not yet here
 
-- No model has produced these messages yet: the sample is hand-written.
+- One app uses it with a real model: Chart Studio's filter strip, where the agent sends a panel of
+  `FieldSet`, `RangeField`, `DateRangeField` and `MultiSelect`. The other components have only been
+  rendered from the hand-written sample.
 - Options are fixed lists, not bound to the data model.
 - The inputs come from `@mito-forms/shadcn`; there is no Bulma version.
