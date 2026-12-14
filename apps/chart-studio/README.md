@@ -133,6 +133,7 @@ The model designs the panel. The app fixes only the data model at `/filters`: `r
 
 - A filter at its column's full range, or with every value ticked, counts as off, so a freshly opened panel drops no rows. **Show all rows** opens every filter back up.
 - **＋ Add filter** adds your own filter on a column you pick, with no agent turn.
+- The × on a filter's title removes it, also with no agent turn.
 - The model's filters carry a "set by model" mark, as the chart controls do. Editing one makes it yours and the mark goes. Each turn tells the model which filters are yours, with a rule to keep them unless the request says otherwise.
 
 Rows are filtered in the browser before they reach the chart, so the spec stays free of filter transforms and "Show spec" does not show the filters.
@@ -244,7 +245,7 @@ Point a serverless route at `/api/agent` to `handleAgentRequest` from `server/ag
 
 ## Not here
 
-Removing a single filter from the strip, filters on category columns with more than 24 distinct values, typing a date, histograms that follow the other filters. Persistence beyond the browser, accounts, sharing, multiple charts at once, export beyond copying the spec, a mobile layout. This is a demonstration of an idea, not a product.
+Filters on category columns with more than 24 distinct values, typing a date, histograms that follow the other filters. Persistence beyond the browser, accounts, sharing, multiple charts at once, export beyond copying the spec, a mobile layout. This is a demonstration of an idea, not a product.
 
 ## Licence
 
