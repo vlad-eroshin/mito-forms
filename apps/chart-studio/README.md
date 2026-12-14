@@ -33,7 +33,7 @@ The app runs on <http://localhost:5183>.
 echo 'CHART_STUDIO_MODEL=fake' > apps/chart-studio/.env.local
 ```
 
-A stand-in model that understands mark names (`bar`, `line`, `area`, `point`) and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
+A stand-in model that understands mark names (`bar`, `line`, `area`, `point`), `heatmap`, and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
 
 ### With a real model
 
@@ -60,6 +60,8 @@ The interesting design decision in this app, and the reason it needs a declarati
 | `timeUnit` | the x encoding is temporal, or its column is a date |
 | `binXStep` | x holds a numeric column and binning is on (likewise for y and colour) |
 | `facetColumns` | a facet field is bound |
+
+The mark is one of point, bar, line, area or heatmap. A heatmap is Vega-Lite's `rect` mark with a category, a date unit or ranges of a number on each axis and a count or a summarised number on colour, so on a heatmap `aggregate` applies to the colour. Switching into or out of one by hand rearranges the channels to suit: the number a bar chart measured becomes the colour, and back.
 
 Switch the mark from bar to line and the panel reshapes itself. Nobody regenerated it — the conditions re-evaluated. A fieldset whose controls are all conditional disappears entirely when none of them applies.
 

@@ -11,6 +11,7 @@ import {
 } from '@mito-forms/core';
 import type { ColumnSchema } from '../data/schema';
 import { DEFAULT_FACET_COLUMNS, type ChannelDef, type Spec } from '../spec/spec';
+import { HEATMAP_MARK } from '../spec/heatmap';
 
 /**
  * One chart control: a mito-forms field bound to a place in the Vega-Lite spec.
@@ -113,7 +114,9 @@ export const CONDITIONS = {
   canAggregate:
     `(${isDiscrete(X)} && ${isQuantitative(Y)}) || (${isDiscrete(Y)} && ${isQuantitative(X)})` +
     ` || (${X}.bin && ${isQuantitative(Y)}) || (${Y}.bin && ${isQuantitative(X)})` +
-    ` || ${X}.aggregate || ${Y}.aggregate`,
+    ` || ${X}.aggregate || ${Y}.aggregate` +
+    // A heatmap summarises the number on colour, not one on an axis.
+    ` || (${MARK} == '${HEATMAP_MARK}' && (${isQuantitative('_CONTEXT.encoding.color')} || _CONTEXT.encoding.color.aggregate))`,
   /** A category on one axis and a number on the other: the categories can be ordered by the number. */
   canSort:
     `(${oneOf(`${X}.type`, ['nominal', 'ordinal'])} && ${isQuantitative(Y)})` +
@@ -128,12 +131,15 @@ export const CONDITIONS = {
   isPoint: `${MARK} == 'point'`,
   lineLike: oneOf(MARK, ['line', 'area']),
   isLine: `${MARK} == 'line'`,
-  colorBound: '_CONTEXT.encoding.color.field',
+  /** Colour follows the data: a column, or a count of rows as on a heatmap. */
+  colorBound: '_CONTEXT.encoding.color.field || _CONTEXT.encoding.color.aggregate',
   /** Anything that draws a legend: colour or size bound to a column. */
-  hasLegend: '_CONTEXT.encoding.color.field || _CONTEXT.encoding.size.field',
+  hasLegend:
+    '_CONTEXT.encoding.color.field || _CONTEXT.encoding.color.aggregate || _CONTEXT.encoding.size.field',
   sizeUnbound: `${oneOf(MARK, ['point', 'circle'])} && ${not('_CONTEXT.encoding.size.field')}`,
   faceted: '_CONTEXT.encoding.facet.field',
-  colorUnbound: not('_CONTEXT.encoding.color.field'),
+  colorUnbound: not('_CONTEXT.encoding.color.field || _CONTEXT.encoding.color.aggregate'),
+  isHeatmap: `${MARK} == '${HEATMAP_MARK}'`,
 };
 
 // --- Helpers -------------------------------------------------------------------------------------
@@ -151,6 +157,10 @@ function measureAxis(spec: Spec): 'x' | 'y' {
   if (x?.type === 'quantitative' && !x.bin) return 'x';
   return 'y';
 }
+
+/** The channel an aggregate applies to: colour on a heatmap, the measure axis on anything else. */
+const measureChannel = (spec: Spec): 'x' | 'y' | 'color' =>
+  spec.mark.type === HEATMAP_MARK ? 'color' : measureAxis(spec);
 
 /** The axis holding the categories when the other holds the number; the target of sort. */
 const categoryAxis = (spec: Spec): 'x' | 'y' => (measureAxis(spec) === 'y' ? 'x' : 'y');
@@ -326,6 +336,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
           ['bar', 'Bar'],
           ['line', 'Line'],
           ['area', 'Area'],
+          [HEATMAP_MARK, 'Heatmap'],
         ]),
       },
     }),
@@ -356,10 +367,18 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       field: {
         type: 'select',
         label: 'Colour by',
-        dataBindings: columnOptions([{ value: NONE, label: 'None' }]),
+        dataBindings: columnOptions([
+          { value: NONE, label: 'None' },
+          { value: COUNT, label: 'Count of rows' },
+        ]),
       },
       read: spec => channelFieldValue(spec.encoding.color),
-      write: (spec, value) => bindChannel(spec, 'color', String(value), schema),
+      write: (spec, value) => {
+        const next = bindChannel(spec, 'color', String(value), schema);
+        // A heatmap cell covers many rows, so a number it is coloured by has to be summarised.
+        const number = next.encoding.color?.field && next.encoding.color.type === 'quantitative';
+        return spec.mark.type === HEATMAP_MARK && number ? setPath(next, 'encoding.color.aggregate', 'mean') : next;
+      },
     }),
     custom({
       name: 'sizeField',
@@ -404,7 +423,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
     custom({
       name: 'aggregate',
       fieldset: 'shape',
-      path: spec => `encoding.${measureAxis(spec)}.aggregate`,
+      path: spec => `encoding.${measureChannel(spec)}.aggregate`,
       render: CONDITIONS.canAggregate,
       field: {
         type: 'select',
@@ -419,9 +438,13 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
           ['count', 'Count'],
         ]),
       },
-      read: spec => spec.encoding[measureAxis(spec)]?.aggregate ?? NONE,
-      write: (spec, value) =>
-        setPath(spec, `encoding.${measureAxis(spec)}.aggregate`, value === NONE ? undefined : value),
+      read: spec => spec.encoding[measureChannel(spec)]?.aggregate ?? NONE,
+      write: (spec, value) => {
+        const channel = measureChannel(spec);
+        // A count of rows has no column to take a mean or a sum of; only a count fits it.
+        if (!spec.encoding[channel]?.field && value !== 'count') return spec;
+        return setPath(spec, `encoding.${channel}.aggregate`, value === NONE ? undefined : value);
+      },
     }),
     pathSelect({
       name: 'timeUnit',
