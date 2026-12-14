@@ -437,7 +437,7 @@ export function App() {
             <PanelHeader icon="controls" title="Chart controls" />
             {/* `relative` keeps the selects' hidden native inputs inside this scroll area. */}
             <div className="relative min-h-0 flex-1 overflow-y-auto">
-            <div className="px-4 pb-[18px]">
+            <div className="studio-controls px-3 pb-3">
             {ready && (
               <ModelChangedContext.Provider value={modelChanged}>
                 <FormEditor<Spec>
