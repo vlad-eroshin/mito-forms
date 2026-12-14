@@ -23,6 +23,7 @@ import {
   MODEL_MARK,
   originsAfterAgent,
   originsAfterEdit,
+  removeFilter,
   wideOpenFilter,
 } from './filters/filterMessages';
 import { rendererCatalog } from './a2ui/catalogInfo';
@@ -191,6 +192,12 @@ export function App() {
     const { catalogId } = await rendererCatalog();
     commitFilters(addFilter(filterPanelRef.current, filter, columnFacts, catalogId));
     toggleFilters(true);
+  };
+  const removeOwnFilter = async (index: number) => {
+    const current = filterPanelRef.current;
+    if (!current || !current.model.filters[index]) return;
+    const { catalogId } = await rendererCatalog();
+    commitFilters(removeFilter(current, index, columnFacts, catalogId));
   };
   const addable = addableColumns(columnFacts, filterPanel?.model.filters.map(f => f.column) ?? []);
   const filterMarks = (filterPanel?.model.filters ?? []).map((_, i) =>
@@ -576,6 +583,7 @@ export function App() {
                         histograms={filterHistograms(filterPanel.model, dataset.schema, dataset.rows)}
                         marks={filterMarks}
                         onChange={handleFilterEdit}
+                        onRemove={index => void removeOwnFilter(index)}
                       />
                     </Suspense>
                   ) : (

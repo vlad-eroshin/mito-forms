@@ -59,6 +59,7 @@ export const FieldSetApi = {
     title: CommonSchemas.DynamicString,
     description: CommonSchemas.DynamicString.optional(),
     badge: CommonSchemas.DynamicString.optional().describe('A short mark shown beside the title, such as "set by model". Nothing is shown when empty.'),
+    dismiss: CommonSchemas.Action.optional().describe('Shows a small × beside the title; pressing it sends this action. For a section the user may remove.'),
     collapsible: z.boolean().optional().describe('True lets the user fold the section.'),
     collapsed: z.boolean().optional().describe('True starts the section folded. Needs collapsible.'),
     columns: z.number().int().min(1).max(3).optional().describe('Lay the inputs out in this many columns. Default 1.'),

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { A2uiSurface } from '@a2ui/react';
 import type { FilterModel, FilterPanelState } from '../filters/filters';
-import { withMarks } from '../filters/filterMessages';
+import { REMOVE_ACTION, withMarks } from '../filters/filterMessages';
 import { FILTER_SURFACE_ID, processFilterMessages } from './filterSurface';
 
 /**
@@ -14,6 +14,7 @@ export default function FilterPanel({
   histograms,
   marks,
   onChange,
+  onRemove,
 }: {
   panel: FilterPanelState;
   /** Row counts per filter, which the app provides at /histograms for range inputs to draw. */
@@ -21,13 +22,22 @@ export default function FilterPanel({
   /** The mark beside each filter's title, by position; empty for none. The app provides it at /marks. */
   marks: string[];
   onChange: (model: FilterModel) => void;
+  /** The person pressed the × on the filter at this position. */
+  onRemove: (index: number) => void;
 }) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onRemoveRef = useRef(onRemove);
+  onRemoveRef.current = onRemove;
   // The messages are the identity of a panel; edits change `panel.model` and must not rebuild it.
   const start = useRef(panel.model);
   const built = useMemo(() => {
-    const result = processFilterMessages(withMarks(panel.messages));
+    const result = processFilterMessages(withMarks(panel.messages), message => {
+      // The only thing the surface ever sends out is a filter's ×; it goes to the app, not the agent.
+      const found = /"name":"([^"]+)"/.exec(JSON.stringify(message))?.[1];
+      const index = /"index":(\d+)/.exec(JSON.stringify(message))?.[1];
+      if (found === REMOVE_ACTION && index !== undefined) onRemoveRef.current(Number(index));
+    });
     const surface = result.processor.model.surfacesMap.get(FILTER_SURFACE_ID);
     // A panel restored after a reload opens on the values it was left with, not the agent's.
     surface?.dataModel.set('/', structuredClone(start.current));

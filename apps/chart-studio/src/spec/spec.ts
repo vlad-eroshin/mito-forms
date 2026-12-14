@@ -80,6 +80,9 @@ export type Sizing = {
 const X_STEP = 18;
 const Y_STEP = 16;
 export const DEFAULT_FACET_COLUMNS = 3;
+/** The most ranges a "range size" may make before the chart falls back to automatic ranges. */
+export const MAX_AXIS_BINS = 200;
+export const MAX_COLOR_BINS = 20;
 
 /** How many bands a discrete axis needs, or 0 when the axis is continuous. */
 function bandCount(channel: ChannelDef | undefined, schema: ColumnSchema[]): number {
@@ -148,6 +151,22 @@ export function toRenderSpec(
   if (encoding.facet?.field && !encoding.facet.columns) {
     // Without a column count Vega-Lite lays every panel out in one long row.
     encoding.facet = { ...encoding.facet, columns: DEFAULT_FACET_COLUMNS };
+  }
+  // A range size far smaller than the column's spread makes one group per step: a legend of a
+  // million entries freezes the page. Past the limit, fall back to that many automatic ranges.
+  for (const [channel, limit] of [['x', MAX_AXIS_BINS], ['y', MAX_AXIS_BINS], ['color', MAX_COLOR_BINS]] as const) {
+    const def = encoding[channel];
+    const step = typeof def?.bin === 'object' && def.bin !== null ? def.bin.step : undefined;
+    if (!def?.field || typeof step !== 'number' || step <= 0) continue;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const row of rows) {
+      const value = row[def.field];
+      if (typeof value !== 'number' || Number.isNaN(value)) continue;
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
+    if ((max - min) / step > limit) encoding[channel] = { ...def, bin: { maxbins: limit } };
   }
   const faceted = !!encoding.facet?.field;
   if (!faceted && sizing.fillsHeight === false && encoding.x && !encoding.x.axis?.orient && encoding.x.axis !== null) {

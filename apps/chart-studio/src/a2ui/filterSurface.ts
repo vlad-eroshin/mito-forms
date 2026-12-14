@@ -14,11 +14,15 @@ export const FILTER_SURFACE_ID = 'filters';
 export type FilterProcessor = MessageProcessor<ReactCatalogComponent>;
 
 /** Feed a set of messages to a fresh processor. Whatever the processor objects to comes back as text. */
-export function processFilterMessages(messages: unknown[]): { processor: FilterProcessor; errors: string[] } {
+export function processFilterMessages(
+  messages: unknown[],
+  onOutbound?: (message: unknown) => void
+): { processor: FilterProcessor; errors: string[] } {
   const errors: string[] = [];
   const processor = new MessageProcessor<ReactCatalogComponent>([catalog], undefined, {
     validationConfig: STRICT_VALIDATION,
     reportErrorsOnly: true,
+    ...(onOutbound ? { outboundListener: onOutbound, unifiedOutbound: true } : {}),
     errorHandler: error => errors.push(describeError(error)),
   });
   try {

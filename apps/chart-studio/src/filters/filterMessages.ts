@@ -77,33 +77,8 @@ function filterComponents(filter: Filter, index: number, facts: ColumnFacts): Co
   ];
 }
 
-/**
- * The panel with one more filter, added by the person. The agent's messages are kept as they are;
- * one more message adds the new filter's components and puts it at the end of the strip. With no
- * panel yet, or one whose root is not a plain list of children, a whole panel is written here.
- */
-export function addFilter(
-  panel: FilterPanelState | null,
-  filter: Filter,
-  facts: ColumnFacts,
-  catalogId: string
-): FilterPanelState {
-  const filters = [...(panel?.model.filters ?? []), filter];
-  const origins: FilterOrigin[] = [...filters.slice(0, -1).map((_, i) => panel?.origins?.[i] ?? 'model'), 'user'];
-  const index = filters.length - 1;
-  const root = panel ? componentsOf(panel.messages).get('root') : undefined;
-  const version = (panel?.messages[0] as Message | undefined)?.version ?? '1.0';
-  if (panel && root && Array.isArray(root.children)) {
-    const added = filterComponents(filter, index, facts);
-    const message = {
-      version,
-      updateComponents: {
-        surfaceId: SURFACE_ID,
-        components: [{ ...root, children: [...root.children, added[0].id] }, ...added],
-      },
-    };
-    return { messages: [...panel.messages, message], model: { filters }, origins };
-  }
+/** A whole panel written by the app, for filters whose own messages cannot be carried on. */
+function wholePanel(filters: Filter[], origins: FilterOrigin[], facts: ColumnFacts, catalogId: string, version: string): FilterPanelState {
   const all = filters.map((f, i) => filterComponents(f, i, facts));
   return {
     messages: [
@@ -125,9 +100,117 @@ export function addFilter(
   };
 }
 
+const versionOf = (panel: FilterPanelState | null) => (panel?.messages[0] as Message | undefined)?.version ?? '1.0';
+
+/**
+ * The panel with one more filter, added by the person. The agent's messages are kept as they are;
+ * one more message adds the new filter's components and puts it at the end of the strip. With no
+ * panel yet, or one whose root is not a plain list of children, a whole panel is written here.
+ */
+export function addFilter(
+  panel: FilterPanelState | null,
+  filter: Filter,
+  facts: ColumnFacts,
+  catalogId: string
+): FilterPanelState {
+  const filters = [...(panel?.model.filters ?? []), filter];
+  const origins: FilterOrigin[] = [...filters.slice(0, -1).map((_, i) => panel?.origins?.[i] ?? 'model'), 'user'];
+  const index = filters.length - 1;
+  const root = panel ? componentsOf(panel.messages).get('root') : undefined;
+  const version = versionOf(panel);
+  if (panel && root && Array.isArray(root.children)) {
+    // Ids already in use (a filter was removed since) must not be reused for different components.
+    const taken = componentsOf(panel.messages);
+    let n = index;
+    while (taken.has(`userSet${n}`) || taken.has(`userInput${n}`)) n++;
+    const added = filterComponents(filter, index, facts).map(c => ({
+      ...c,
+      id: c.id.replace(/\d+$/, String(n)),
+      ...(Array.isArray(c.children) ? { children: [`userInput${n}`] } : {}),
+    }));
+    const message = {
+      version,
+      updateComponents: {
+        surfaceId: SURFACE_ID,
+        components: [{ ...root, children: [...root.children, added[0].id] }, ...added],
+      },
+    };
+    return { messages: [...panel.messages, message], model: { filters }, origins };
+  }
+  return wholePanel(filters, origins, facts, catalogId, version);
+}
+
+/** The FieldSet that holds the inputs of the filter at `index`, found by what its inputs are bound to. */
+function setOfFilter(byId: Map<string, Component>, index: number): Component | undefined {
+  for (const component of byId.values()) {
+    if (component.component !== 'FieldSet' || !Array.isArray(component.children)) continue;
+    const inside = component.children.map(id => JSON.stringify(byId.get(id as string) ?? null)).join();
+    if (inside.includes(`"/filters/${index}/`)) return component;
+  }
+  return undefined;
+}
+
+const INDEXED_PATH = /^\/(filters|histograms|marks)\/(\d+)(\/.*)?$/;
+
+/**
+ * The panel without the filter at `index`; null when it was the last one. The agent's messages are
+ * kept: the filter's FieldSet and inputs are taken out, and every binding to a later filter moves
+ * down one. A panel laid out some other way is written afresh by the app.
+ */
+export function removeFilter(
+  panel: FilterPanelState,
+  index: number,
+  facts: ColumnFacts,
+  catalogId: string
+): FilterPanelState | null {
+  const filters = panel.model.filters.filter((_, i) => i !== index);
+  if (filters.length === 0) return null;
+  const origins = panel.model.filters.map((_, i) => panel.origins?.[i] ?? 'model').filter((_, i) => i !== index);
+  const set = setOfFilter(componentsOf(panel.messages), index);
+  if (!set) return wholePanel(filters, origins, facts, catalogId, versionOf(panel));
+
+  const gone = new Set<string>([set.id, ...(set.children as string[])]);
+  const shift = (value: unknown): unknown => {
+    if (typeof value === 'string') {
+      const m = INDEXED_PATH.exec(value);
+      return m && Number(m[2]) > index ? `/${m[1]}/${Number(m[2]) - 1}${m[3] ?? ''}` : value;
+    }
+    if (Array.isArray(value)) return value.map(shift);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shift(inner)]));
+    }
+    return value;
+  };
+  const messages = (structuredClone(panel.messages) as Message[])
+    .map(message => {
+      const update = message.updateComponents;
+      if (update?.components) {
+        update.components = (update.components as Component[])
+          .filter(component => !gone.has(component.id))
+          .map(component => ({
+            ...(shift(component) as Component),
+            ...(Array.isArray(component.children)
+              ? { children: component.children.filter(id => !gone.has(id as string)) }
+              : {}),
+          }));
+      }
+      const data = message.updateDataModel;
+      if (data?.path === '/' && Array.isArray(data.value?.filters)) {
+        data.value = { ...data.value, filters: data.value.filters.filter((_: unknown, i: number) => i !== index) };
+      }
+      return message;
+    })
+    // A message left with nothing to say (it only added the removed filter) is dropped.
+    .filter(message => !message.updateComponents || message.updateComponents.components.length > 0);
+  return { messages, model: { filters }, origins };
+}
+
+/** The name of the action a filter's × sends, with the filter's position as `index`. */
+export const REMOVE_ACTION = 'removeFilter';
+
 /**
  * The same messages with each filter's FieldSet given a badge bound to /marks/<i>, where the app
- * says who set that filter. A FieldSet belongs to the filter its inputs are bound to.
+ * says who set that filter, and a × that asks the app to remove it. A FieldSet belongs to the filter its inputs are bound to.
  */
 export function withMarks(messages: unknown[]): unknown[] {
   const copy = structuredClone(messages) as Message[];
@@ -136,7 +219,9 @@ export function withMarks(messages: unknown[]): unknown[] {
     if (component.component !== 'FieldSet' || !Array.isArray(component.children)) continue;
     const inside = component.children.map(id => JSON.stringify(byId.get(id as string) ?? null)).join();
     const index = /"\/filters\/(\d+)\//.exec(inside)?.[1];
-    if (index !== undefined) component.badge = { '@path': `/marks/${index}` };
+    if (index === undefined) continue;
+    component.badge = { '@path': `/marks/${index}` };
+    component.dismiss = { event: { name: REMOVE_ACTION, context: { index: Number(index) } } };
   }
   return copy;
 }

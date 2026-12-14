@@ -152,33 +152,43 @@ export function createMitoComponents({ icons = {} }: MitoComponentsOptions = {})
   const FieldSet = createComponentImplementation(Api.FieldSetApi, ({ props, buildChild }) => {
     const [collapsed, setCollapsed] = useState(!!props.collapsible && !!props.collapsed);
     const columns = props.columns ?? 1;
+    const dismiss = props.dismiss as unknown as (() => void) | undefined;
     return (
       <fieldset className="m-0 min-w-0 rounded-lg border border-border p-0">
-        <button
-          type="button"
-          disabled={!props.collapsible}
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed(c => !c)}
-          className={`flex w-full items-center justify-between gap-2 bg-muted px-3 py-2 text-left text-[12px] font-semibold enabled:cursor-pointer ${
-            collapsed ? 'rounded-lg' : 'rounded-t-lg'
-          }`}
-        >
-          <span className="truncate">{props.title}</span>
-          {props.badge && (
-            <span data-a2ui-badge="" className="ml-auto flex flex-none items-center gap-1 text-[10px] font-medium text-[#B45309]">
-              <span className="size-1.5 rounded-full bg-[#F59E0B]" aria-hidden="true" />
-              {props.badge}
-            </span>
+        <div className={`flex items-center gap-1 bg-muted pr-1.5 ${collapsed ? 'rounded-lg' : 'rounded-t-lg'}`}>
+          <button
+            type="button"
+            disabled={!props.collapsible}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(c => !c)}
+            className="flex min-w-0 flex-1 items-center justify-between gap-2 py-2 pl-3 pr-1.5 text-left text-[12px] font-semibold enabled:cursor-pointer"
+          >
+            <span className="truncate">{props.title}</span>
+            {props.badge && (
+              <span data-a2ui-badge="" className="ml-auto flex flex-none items-center gap-1 text-[10px] font-medium text-[#B45309]">
+                <span className="size-1.5 rounded-full bg-[#F59E0B]" aria-hidden="true" />
+                {props.badge}
+              </span>
+            )}
+            {props.collapsible && <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>}
+          </button>
+          {dismiss && (
+            <button
+              type="button"
+              data-a2ui-dismiss=""
+              aria-label={`Remove ${props.title}`}
+              title={`Remove ${props.title}`}
+              onClick={() => dismiss()}
+              className="flex size-5 flex-none cursor-pointer items-center justify-center rounded text-[12px] leading-none text-muted-foreground hover:bg-border hover:text-foreground"
+            >
+              ×
+            </button>
           )}
-          {props.collapsible && <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>}
-        </button>
+        </div>
         {!collapsed && (
           <div className="flex flex-col gap-3 p-3">
             {props.description && <div className={HELP}>{props.description}</div>}
-            <div
-              className="grid gap-3"
-              style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
-            >
+            <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
               {renderChildren(props.children, buildChild)}
             </div>
           </div>
