@@ -3,7 +3,7 @@
   "title": "mito-forms: forms",
   "description": "Form building blocks the A2UI basic catalog lacks: field sets, conditional fields, editable lists, and inputs with icons, rendered with shadcn/ui.",
   "catalogId": "https://mito-forms.dev/a2ui/catalogs/forms/v0.1/catalog.json",
-  "instructions": "# mito-forms catalog: forms the user fills in\n\nUse this catalog when you need structured input from the user: settings, filters, a clarifying question with several parts.\n\n## Shape\n- The root component (id \"root\") is a Form. Put FieldSets, inputs, Notes and a Row of Buttons in its children.\n- Group related inputs in a FieldSet with a short title. Make rarely needed groups collapsible and collapsed.\n- Every input binds its value to the data model: \"value\": {\"@path\": \"/filter/column\"}. The user's edits are written there at once and are not sent to you until a Button's action fires.\n- Give the data model its starting values with updateDataModel, so no input starts empty by accident.\n- End the form with a Button whose action.event.context carries the bindings you need back.\n\n## Choosing an input\n- Two to five short, exclusive choices: Segmented. More, or long labels: Select. When the user should see every choice with room to read: RadioList.\n- Several of many: CheckList. Independent on/off settings: SwitchList, or one Switch.\n- A bounded number where the exact value matters less than the feel: Slider. Otherwise NumberField.\n- A list of rows the user adds to and removes from: ListEditor, whose rows template names one Row or FieldSet of inputs, bound with relative paths.\n\n## Showing a field only when it applies\nWrap it in When. Do not send a second updateComponents to add or remove fields as the user edits: When reacts at once, in the browser.\n{\"id\": \"unitWhen\", \"component\": \"When\", \"condition\": {\"@call\": \"equals\", \"args\": {\"a\": {\"@path\": \"/filter/kind\"}, \"b\": \"range\"}}, \"children\": [\"min\", \"max\"]}\nFunctions for conditions: equals, isOneOf, includes, isEmpty, greaterThan, lessThan, and and, or, not to combine them.\n\n## Validation\nPut \"@checks\" on the input they concern, each {\"condition\": ..., \"message\": ...} with a message a person can act on. Repeat the checks that must pass on the submit Button: it stays disabled while any of them fails.\n\n## Wording\nLabels are nouns of one to three words. Option labels are what the user would say, not the stored value. Do not repeat the label in the help line.",
+  "instructions": "# mito-forms catalog: forms the user fills in\n\nUse this catalog when you need structured input from the user: settings, filters, a clarifying question with several parts.\n\n## Shape\n- The root component (id \"root\") is a Form. Put FieldSets, inputs, Notes and a Row of Buttons in its children.\n- Group related inputs in a FieldSet with a short title. Make rarely needed groups collapsible and collapsed.\n- Every input binds its value to the data model: \"value\": {\"@path\": \"/filter/column\"}. The user's edits are written there at once and are not sent to you until a Button's action fires.\n- Give the data model its starting values with updateDataModel, so no input starts empty by accident.\n- End the form with a Button whose action.event.context carries the bindings you need back.\n\n## Choosing an input\n- Two to five short, exclusive choices: Segmented. More, or long labels: Select. When the user should see every choice with room to read: RadioList.\n- Several of many: CheckList when there are few and room to show them all; MultiSelect, a dropdown with a tick per choice, when space is tight or there are more than about five. Independent on/off settings: SwitchList, or one Switch.\n- A bounded number where the exact value matters less than the feel: Slider. Otherwise NumberField.\n- A range between two numbers (from and to, minimum and maximum): one RangeField, never two Sliders or two NumberFields. Give it a histogram when the application offers one. A range between two dates: one DateRangeField, the same way.\n- A list of rows the user adds to and removes from: ListEditor, whose rows template names one Row or FieldSet of inputs, bound with relative paths.\n\n## Showing a field only when it applies\nWrap it in When. Do not send a second updateComponents to add or remove fields as the user edits: When reacts at once, in the browser.\n{\"id\": \"unitWhen\", \"component\": \"When\", \"condition\": {\"@call\": \"equals\", \"args\": {\"a\": {\"@path\": \"/filter/kind\"}, \"b\": \"range\"}}, \"children\": [\"min\", \"max\"]}\nFunctions for conditions: equals, isOneOf, includes, isEmpty, greaterThan, lessThan, and and, or, not to combine them.\n\n## Validation\nPut \"@checks\" on the input they concern, each {\"condition\": ..., \"message\": ...} with a message a person can act on. Repeat the checks that must pass on the submit Button: it stays disabled while any of them fails.\n\n## Wording\nLabels are nouns of one to three words. Option labels are what the user would say, not the stored value. Do not repeat the label in the help line.",
   "components": {
     "Form": {
       "type": "object",
@@ -18,6 +18,14 @@
         "description": {
           "$ref": "common_types.json#/$defs/DynamicString",
           "description": "Represents a string"
+        },
+        "layout": {
+          "type": "string",
+          "enum": [
+            "stack",
+            "strip"
+          ],
+          "description": "stack (default) lays the children top to bottom. strip lays them left to right in one row that scrolls sideways, for a wide, short space such as a toolbar of filters."
         },
         "children": {
           "anyOf": [
@@ -49,7 +57,7 @@
               "description": "A template for generating a dynamic list of children from a data model list. The `componentId` is the component to use as a template."
             }
           ],
-          "description": "Field sets, inputs, notes and buttons, top to bottom."
+          "description": "Field sets, inputs, notes and buttons, in order."
         }
       },
       "required": [
@@ -70,6 +78,21 @@
         "description": {
           "$ref": "common_types.json#/$defs/DynamicString",
           "description": "Represents a string"
+        },
+        "badge": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "A short mark shown beside the title, such as \"set by model\". Nothing is shown when empty."
         },
         "collapsible": {
           "type": "boolean",
@@ -535,6 +558,280 @@
       "required": [
         "component",
         "value",
+        "min",
+        "max"
+      ]
+    },
+    "RangeField": {
+      "type": "object",
+      "properties": {
+        "component": {
+          "const": "RangeField"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "Short label shown above the input."
+        },
+        "help": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "One line of help shown under the input."
+        },
+        "disabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "True makes the input read-only."
+        },
+        "@checks": {
+          "type": "array",
+          "items": {
+            "$ref": "common_types.json#/$defs/CheckRule",
+            "description": "A single validation check rule applied to an input component. The condition function or path evaluates to a structured validation result object or a boolean (which is coerced to a validation result object)."
+          },
+          "description": "A list of validation check rules to perform on the component."
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "The lower end of the chosen range. Bind it with {\"@path\": ...}."
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "The upper end of the chosen range. Bind it with {\"@path\": ...}."
+        },
+        "min": {
+          "type": "number",
+          "description": "The smallest value that can be chosen."
+        },
+        "max": {
+          "type": "number",
+          "description": "The largest value that can be chosen."
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": true,
+          "minimum": 0,
+          "description": "Values are multiples of this. Default: a round step giving 100 to 1000 stops."
+        },
+        "histogram": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "array"
+            },
+            {
+              "type": "object",
+              "additionalProperties": true
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "Counts of the data in equal-width bins from min to max, usually a binding to an array the application provides. Drawn as bars above the slider, with the bars inside the chosen range highlighted; the user can also drag across the bars to choose a range."
+        }
+      },
+      "required": [
+        "component",
+        "low",
+        "high",
+        "min",
+        "max"
+      ]
+    },
+    "DateRangeField": {
+      "type": "object",
+      "properties": {
+        "component": {
+          "const": "DateRangeField"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "Short label shown above the input."
+        },
+        "help": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "One line of help shown under the input."
+        },
+        "disabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "True makes the input read-only."
+        },
+        "@checks": {
+          "type": "array",
+          "items": {
+            "$ref": "common_types.json#/$defs/CheckRule",
+            "description": "A single validation check rule applied to an input component. The condition function or path evaluates to a structured validation result object or a boolean (which is coerced to a validation result object)."
+          },
+          "description": "A list of validation check rules to perform on the component."
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "The first day of the chosen range, as \"YYYY-MM-DD\". Bind it with {\"@path\": ...}."
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "The last day of the chosen range, as \"YYYY-MM-DD\". Bind it with {\"@path\": ...}."
+        },
+        "min": {
+          "type": "string",
+          "description": "The earliest day that can be chosen, as \"YYYY-MM-DD\"."
+        },
+        "max": {
+          "type": "string",
+          "description": "The latest day that can be chosen, as \"YYYY-MM-DD\"."
+        },
+        "histogram": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "array"
+            },
+            {
+              "type": "object",
+              "additionalProperties": true
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "Counts of the data in equal-width bins of time from min to max, usually a binding to an array the application provides. Drawn as bars above the slider; the user can also drag across the bars to choose a range."
+        }
+      },
+      "required": [
+        "component",
+        "low",
+        "high",
         "min",
         "max"
       ]
@@ -1042,6 +1339,122 @@
           },
           "minItems": 1,
           "description": "The choices, in display order."
+        }
+      },
+      "required": [
+        "component",
+        "value",
+        "options"
+      ]
+    },
+    "MultiSelect": {
+      "type": "object",
+      "properties": {
+        "component": {
+          "const": "MultiSelect"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "Short label shown above the input."
+        },
+        "help": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "One line of help shown under the input."
+        },
+        "disabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "True makes the input read-only."
+        },
+        "@checks": {
+          "type": "array",
+          "items": {
+            "$ref": "common_types.json#/$defs/CheckRule",
+            "description": "A single validation check rule applied to an input component. The condition function or path evaluates to a structured validation result object or a boolean (which is coerced to a validation result object)."
+          },
+          "description": "A list of validation check rules to perform on the component."
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "$ref": "common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "common_types.json#/$defs/FunctionCall",
+              "description": "Invokes a named function, combining common function properties with the catalog function definition."
+            }
+          ],
+          "description": "The chosen options' values. Bind it with {\"@path\": ...} so the choice is written to the data model."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "icon": {
+                "type": "string",
+                "description": "Name of an icon the host application registered. Unknown names are ignored."
+              },
+              "disabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "description": "The choices, in display order."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Shown when nothing is chosen. Default \"None\"."
         }
       },
       "required": [
@@ -1921,6 +2334,12 @@
           "$ref": "#/components/Slider"
         },
         {
+          "$ref": "#/components/RangeField"
+        },
+        {
+          "$ref": "#/components/DateRangeField"
+        },
+        {
           "$ref": "#/components/Switch"
         },
         {
@@ -1934,6 +2353,9 @@
         },
         {
           "$ref": "#/components/CheckList"
+        },
+        {
+          "$ref": "#/components/MultiSelect"
         },
         {
           "$ref": "#/components/SwitchList"

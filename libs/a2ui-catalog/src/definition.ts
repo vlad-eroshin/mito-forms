@@ -43,7 +43,13 @@ export const FormApi = {
   schema: z.object({
     title: CommonSchemas.DynamicString.optional(),
     description: CommonSchemas.DynamicString.optional(),
-    children: CommonSchemas.ChildList.describe('Field sets, inputs, notes and buttons, top to bottom.'),
+    layout: z
+      .enum(['stack', 'strip'])
+      .optional()
+      .describe(
+        'stack (default) lays the children top to bottom. strip lays them left to right in one row that scrolls sideways, for a wide, short space such as a toolbar of filters.'
+      ),
+    children: CommonSchemas.ChildList.describe('Field sets, inputs, notes and buttons, in order.'),
   }),
 };
 
@@ -52,6 +58,7 @@ export const FieldSetApi = {
   schema: z.object({
     title: CommonSchemas.DynamicString,
     description: CommonSchemas.DynamicString.optional(),
+    badge: CommonSchemas.DynamicString.optional().describe('A short mark shown beside the title, such as "set by model". Nothing is shown when empty.'),
     collapsible: z.boolean().optional().describe('True lets the user fold the section.'),
     collapsed: z.boolean().optional().describe('True starts the section folded. Needs collapsible.'),
     columns: z.number().int().min(1).max(3).optional().describe('Lay the inputs out in this many columns. Default 1.'),
@@ -131,6 +138,35 @@ export const SliderApi = {
   }),
 };
 
+export const RangeFieldApi = {
+  name: 'RangeField',
+  schema: z.object({
+    ...field,
+    low: CommonSchemas.DynamicNumber.describe('The lower end of the chosen range. Bind it with {"@path": ...}.'),
+    high: CommonSchemas.DynamicNumber.describe('The upper end of the chosen range. Bind it with {"@path": ...}.'),
+    min: z.number().describe('The smallest value that can be chosen.'),
+    max: z.number().describe('The largest value that can be chosen.'),
+    step: z.number().positive().optional().describe('Values are multiples of this. Default: a round step giving 100 to 1000 stops.'),
+    histogram: CommonSchemas.DynamicValue.optional().describe(
+      'Counts of the data in equal-width bins from min to max, usually a binding to an array the application provides. Drawn as bars above the slider, with the bars inside the chosen range highlighted; the user can also drag across the bars to choose a range.'
+    ),
+  }),
+};
+
+export const DateRangeFieldApi = {
+  name: 'DateRangeField',
+  schema: z.object({
+    ...field,
+    low: CommonSchemas.DynamicString.describe('The first day of the chosen range, as "YYYY-MM-DD". Bind it with {"@path": ...}.'),
+    high: CommonSchemas.DynamicString.describe('The last day of the chosen range, as "YYYY-MM-DD". Bind it with {"@path": ...}.'),
+    min: z.string().describe('The earliest day that can be chosen, as "YYYY-MM-DD".'),
+    max: z.string().describe('The latest day that can be chosen, as "YYYY-MM-DD".'),
+    histogram: CommonSchemas.DynamicValue.optional().describe(
+      'Counts of the data in equal-width bins of time from min to max, usually a binding to an array the application provides. Drawn as bars above the slider; the user can also drag across the bars to choose a range.'
+    ),
+  }),
+};
+
 export const SwitchApi = {
   name: 'Switch',
   schema: z.object({ ...field, value: CommonSchemas.DynamicBoolean }),
@@ -154,6 +190,16 @@ export const RadioListApi = {
 export const CheckListApi = {
   name: 'CheckList',
   schema: z.object({ ...field, value: many, options }),
+};
+
+export const MultiSelectApi = {
+  name: 'MultiSelect',
+  schema: z.object({
+    ...field,
+    value: many,
+    options,
+    placeholder: z.string().optional().describe('Shown when nothing is chosen. Default "None".'),
+  }),
 };
 
 export const SwitchListApi = {
@@ -186,11 +232,14 @@ export const COMPONENT_APIS = [
   TextFieldApi,
   NumberFieldApi,
   SliderApi,
+  RangeFieldApi,
+  DateRangeFieldApi,
   SwitchApi,
   SelectApi,
   SegmentedApi,
   RadioListApi,
   CheckListApi,
+  MultiSelectApi,
   SwitchListApi,
   ListEditorApi,
 ];
@@ -240,8 +289,9 @@ Use this catalog when you need structured input from the user: settings, filters
 
 ## Choosing an input
 - Two to five short, exclusive choices: Segmented. More, or long labels: Select. When the user should see every choice with room to read: RadioList.
-- Several of many: CheckList. Independent on/off settings: SwitchList, or one Switch.
+- Several of many: CheckList when there are few and room to show them all; MultiSelect, a dropdown with a tick per choice, when space is tight or there are more than about five. Independent on/off settings: SwitchList, or one Switch.
 - A bounded number where the exact value matters less than the feel: Slider. Otherwise NumberField.
+- A range between two numbers (from and to, minimum and maximum): one RangeField, never two Sliders or two NumberFields. Give it a histogram when the application offers one. A range between two dates: one DateRangeField, the same way.
 - A list of rows the user adds to and removes from: ListEditor, whose rows template names one Row or FieldSet of inputs, bound with relative paths.
 
 ## Showing a field only when it applies
