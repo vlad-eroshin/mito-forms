@@ -66,3 +66,23 @@ body {
   font-feature-settings: 'ss01', 'cv11';
   letter-spacing: -0.003em;
 }
+
+/*
+ * The chart controls are a dense inspector, so the adapter's inputs are drawn smaller here. Plain
+ * rules outside any layer, so they win over the adapter's utility classes.
+ */
+.studio-controls [data-slot='select-trigger'],
+.studio-controls [data-slot='input'] {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.studio-controls [data-slot='select-trigger'] {
+  gap: 4px;
+}
+
+.studio-controls output {
+  min-width: 28px;
+  font-size: 12px;
+}

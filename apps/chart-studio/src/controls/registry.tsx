@@ -9,39 +9,53 @@ import type {
 } from '@mito-forms/core';
 import { createShadcnComponentRegistry } from '@mito-forms/shadcn';
 
-const LABEL = 'text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground';
+const LABEL = 'text-[12px] leading-tight text-muted-foreground';
 
 /**
  * Section heading: a tinted band across the full width of the panel, so sections read as blocks
  * and cannot be mistaken for the field labels inside them.
  */
 const SECTION =
-  '-mx-4 flex items-center border-y border-border bg-muted px-4 py-2 text-[12px] font-semibold text-foreground';
+  '-mx-3 flex items-center border-y border-border bg-muted px-3 py-1.5 text-[12px] font-semibold text-foreground';
 
 /** Names of the controls whose value the model set most recently. Supplied by the app. */
 export const ModelChangedContext = createContext<ReadonlySet<string>>(new Set());
 
+/**
+ * One control on one row, as in a property inspector: the label on the left, the input on the
+ * right. A switch keeps its own width and gives the rest to the label; a control marked `wide`
+ * (the mark picker, with four choices) takes a row of its own under its label.
+ */
 const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, controlElement, customProps }) => {
   const byModel = useContext(ModelChangedContext).has(String(customProps?.control ?? ''));
-  return (
-    <div className="flex flex-col gap-1.5" data-by-model={byModel || undefined}>
-      {label && (
-        <div className="flex items-center gap-1.5">
-          <label htmlFor={id} className={LABEL}>
-            {label}
-          </label>
-          {byModel && (
-            <span
-              className="flex items-center gap-1 text-[10px] font-medium text-[#B45309]"
-              title="The model set this. Changing it yourself makes it yours again."
-            >
-              <span className="size-1.5 rounded-full bg-edited" aria-hidden="true" />
-              set by model
-            </span>
-          )}
-        </div>
+  const layout = String(customProps?.layout ?? 'row');
+  const heading = label && (
+    <div className={`flex min-w-0 items-center gap-1.5 ${layout === 'row' ? 'w-[92px] flex-none' : 'flex-1'}`}>
+      {byModel && (
+        <span
+          role="img"
+          aria-label="set by model"
+          title="The model set this. Changing it yourself makes it yours again."
+          className="size-1.5 flex-none rounded-full bg-edited"
+        />
       )}
-      {controlElement}
+      <label htmlFor={id} className={LABEL}>
+        {label}
+      </label>
+    </div>
+  );
+  if (layout === 'wide') {
+    return (
+      <div className="flex flex-col gap-1" data-by-model={byModel || undefined}>
+        {heading}
+        {controlElement}
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-h-7 items-center gap-2" data-by-model={byModel || undefined}>
+      {heading}
+      <div className={layout === 'toggle' ? 'flex flex-none items-center' : 'min-w-0 flex-1'}>{controlElement}</div>
     </div>
   );
 };
@@ -61,7 +75,7 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
           type="button"
           onClick={onCollapse}
           aria-expanded={!collapsed}
-          className={`${SECTION} w-[calc(100%+2rem)] cursor-pointer justify-between text-left outline-none hover:bg-panel focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/30`}
+          className={`${SECTION} w-[calc(100%+1.5rem)] cursor-pointer justify-between text-left outline-none hover:bg-panel focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/30`}
         >
           {legend}
           <svg
@@ -80,7 +94,7 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
       ) : (
         <div className={SECTION}>{legend}</div>
       ))}
-    {!collapsed && <div className="flex flex-col gap-3 pt-3 pb-4">{children}</div>}
+    {!collapsed && <div className="flex flex-col gap-1.5 py-2">{children}</div>}
   </fieldset>
 );
 
@@ -96,7 +110,7 @@ const Segmented: FunctionComponent<FormInputFieldProps> = ({ config, value, onCh
           aria-pressed={selected}
           onClick={() => onChange({ [config.name]: option.value })}
           className={[
-            'flex-1 cursor-pointer py-[7px] text-xs',
+            'h-[26px] min-w-0 flex-1 cursor-pointer truncate px-1 text-xs',
             index > 0 ? 'border-l border-border' : '',
             selected ? 'bg-primary font-medium text-primary-foreground' : 'bg-card text-strong hover:bg-muted',
           ].join(' ')}
