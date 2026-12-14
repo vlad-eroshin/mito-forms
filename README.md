@@ -200,7 +200,7 @@ The package is alpha and not yet on npm. See its [README](libs/a2ui-catalog) for
 
 ## Showcase: Chart Studio
 
-**[apps/chart-studio](apps/chart-studio)** — a model emits a Vega-Lite spec, Mito Forms gives you real
+**[apps/chart-studio](apps/chart-studio)** · **[live demo](https://mito-chart-studio.vercel.app)** — a model emits a Vega-Lite spec, Mito Forms gives you real
 controls over it. Ask for a chart in plain language, then adjust it by moving controls instead of asking again.
 
 It is the clearest demonstration of what a declaration-driven runtime buys you. The chart controls are

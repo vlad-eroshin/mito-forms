@@ -1,6 +1,6 @@
 # Chart Studio
 
-A demo app for [Mito Forms](../../README.md). A model emits a [Vega-Lite](https://vega.github.io/vega-lite/) spec; Mito Forms gives you real controls over it.
+A demo app for [Mito Forms](../../README.md). **[Try it live](https://mito-chart-studio.vercel.app)**. A model emits a [Vega-Lite](https://vega.github.io/vega-lite/) spec; Mito Forms gives you real controls over it.
 
 Ask for a chart in plain language, then adjust it by moving controls instead of asking again. Above the chart sits a strip of filters the model chose for the dataset, which you narrow by brushing a histogram or ticking values.
 
