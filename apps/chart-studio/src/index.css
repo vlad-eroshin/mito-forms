@@ -1,6 +1,7 @@
 /* Single Tailwind entry for the app. The adapter's stylesheet brings Tailwind and the theme tokens. */
 @import '../../../libs/shadcn/src/globals.css';
 @source '../../../libs/shadcn/src';
+@source '../../../libs/a2ui-catalog/src';
 
 :root {
   --font-sans: 'Geist', 'Inter', system-ui, sans-serif;

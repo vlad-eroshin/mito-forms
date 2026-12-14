@@ -15,7 +15,8 @@
     "baseUrl": ".",
     "paths": {
       "@mito-forms/core": ["../../dist/core/index.d.ts"],
-      "@mito-forms/shadcn": ["../../dist/shadcn/index.d.ts"]
+      "@mito-forms/shadcn": ["../../dist/shadcn/index.d.ts"],
+      "@mito-forms/a2ui-catalog": ["../../libs/a2ui-catalog/src/index.ts"]
     }
   },
   "include": ["src", "server", "api", "vite.config.ts"]
