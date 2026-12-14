@@ -121,9 +121,9 @@ function TurnView({ turn, onUndo }: { turn: Turn; onUndo?: () => void }) {
       )}
       {turn.filters && (
         <div className={`text-[11px] ${turn.filters === 'rejected' ? 'text-amber-700' : 'text-muted-foreground'}`} data-testid="turn-filters">
-          {turn.filters === 'shown' && 'Filter panel added beside the chart controls.'}
-          {turn.filters === 'repaired' && 'Filter panel added after one repair.'}
-          {turn.filters === 'rejected' && 'The filter panel it sent was not valid, so none is shown.'}
+          {turn.filters === 'shown' && 'Filters added above the chart.'}
+          {turn.filters === 'repaired' && 'Filters added above the chart after one repair.'}
+          {turn.filters === 'rejected' && 'The filters it sent were not valid, so none are shown.'}
         </div>
       )}
       {turn.filterErrors && turn.filterErrors.length > 0 && (

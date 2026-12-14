@@ -30,6 +30,7 @@ export type TurnContext = {
   trigger?: Trigger;
   /** The filter panel's data model, when one is showing. */
   filters?: FilterModel;
+  filterOrigins?: ('model' | 'user')[];
   /**
    * The chart as it is right now. A turn takes seconds and the person can keep editing meanwhile,
    * so hand edits are enforced against this, not against what was sent.
@@ -271,6 +272,7 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
       request.catalog = catalog;
       request.categories = listCategories(context.schema, context.rows);
       request.filters = context.filters;
+      request.filterOrigins = context.filters?.filters.map((_, i) => context.filterOrigins?.[i] ?? 'model');
     }
     const first = await ask(request, signal);
     const result = await chartTurn(first);

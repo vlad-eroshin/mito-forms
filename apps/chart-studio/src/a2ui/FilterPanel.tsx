@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { A2uiSurface } from '@a2ui/react';
 import type { FilterModel, FilterPanelState } from '../filters/filters';
+import { withMarks } from '../filters/filterMessages';
 import { FILTER_SURFACE_ID, processFilterMessages } from './filterSurface';
 
 /**
@@ -10,9 +11,15 @@ import { FILTER_SURFACE_ID, processFilterMessages } from './filterSurface';
  */
 export default function FilterPanel({
   panel,
+  histograms,
+  marks,
   onChange,
 }: {
   panel: FilterPanelState;
+  /** Row counts per filter, which the app provides at /histograms for range inputs to draw. */
+  histograms: (number[] | null)[];
+  /** The mark beside each filter's title, by position; empty for none. The app provides it at /marks. */
+  marks: string[];
   onChange: (model: FilterModel) => void;
 }) {
   const onChangeRef = useRef(onChange);
@@ -20,10 +27,12 @@ export default function FilterPanel({
   // The messages are the identity of a panel; edits change `panel.model` and must not rebuild it.
   const start = useRef(panel.model);
   const built = useMemo(() => {
-    const result = processFilterMessages(panel.messages);
+    const result = processFilterMessages(withMarks(panel.messages));
     const surface = result.processor.model.surfacesMap.get(FILTER_SURFACE_ID);
     // A panel restored after a reload opens on the values it was left with, not the agent's.
     surface?.dataModel.set('/', structuredClone(start.current));
+    surface?.dataModel.set('/histograms', histograms);
+    surface?.dataModel.set('/marks', marks);
     return { ...result, surface };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panel.messages]);
@@ -32,16 +41,23 @@ export default function FilterPanel({
     const { surface } = built;
     if (!surface) return;
     const subscription = surface.dataModel.subscribe<FilterModel>('/', value => {
-      if (value) onChangeRef.current(structuredClone(value));
+      // Only the filters are the person's; the histograms are the app's own and are not kept.
+      if (Array.isArray(value?.filters)) onChangeRef.current({ filters: structuredClone(value.filters) });
     });
     // The processor is not disposed here: React re-runs effects (always, in StrictMode) while the
     // surface built above is still the one on screen. It is released with the component.
     return () => subscription.unsubscribe();
   }, [built]);
 
+  // A filter the person changes stops being the model's while the surface stays as it is.
+  const marksKey = JSON.stringify(marks);
+  useEffect(() => {
+    built.surface?.dataModel.set('/marks', JSON.parse(marksKey));
+  }, [built, marksKey]);
+
   if (!built.surface) return null;
   return (
-    <div data-testid="filter-panel" className="px-4 py-3">
+    <div data-testid="filter-panel" className="px-3 py-2.5">
       <A2uiSurface surface={built.surface} />
     </div>
   );

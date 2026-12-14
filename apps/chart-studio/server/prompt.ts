@@ -47,7 +47,7 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
 export const SET_FILTERS_TOOL: Anthropic.Beta.BetaTool = {
   name: 'set_filters',
   description:
-    'Show the person a filter panel beside the chart, or replace the one showing. Call this when they ' +
+    'Show the person a strip of filters above the chart, or replace the one showing. Call this when they ' +
     'ask to filter, narrow down, focus on or exclude part of the data, or ask for filter controls. ' +
     'The panel is drawn from A2UI messages you write; the person then adjusts it themselves and the ' +
     'chart follows at once, with no further turn. Send the complete panel every time. The app ' +
@@ -70,6 +70,15 @@ export const SET_FILTERS_TOOL: Anthropic.Beta.BetaTool = {
     required: ['messages', 'summary'],
   },
 };
+
+/** The line that tells the model which of the showing filters are the person's own. */
+function personsFilters(request: AgentRequest): string {
+  const filters = (request.filters as { filters?: { column?: string }[] } | undefined)?.filters ?? [];
+  const theirs = filters.filter((_, i) => request.filterOrigins?.[i] === 'user').map(f => f.column);
+  return theirs.length > 0
+    ? `Filters the person added or adjusted by hand: ${theirs.join(', ')}`
+    : 'Filters the person added or adjusted by hand: none';
+}
 
 function filterSection(request: AgentRequest): string {
   if (!request.catalog) return '';
@@ -94,23 +103,30 @@ The app applies whatever is at /filters to the rows, live, as the person edits. 
 
 - {"column": "<numeric column>", "kind": "range", "min": <number>, "max": <number>, "on": true}
   keeps rows whose value is between min and max, inclusive.
+- {"column": "<date column>", "kind": "dateRange", "min": "YYYY-MM-DD", "max": "YYYY-MM-DD", "on": true}
+  keeps rows whose day is between min and max, inclusive.
 - {"column": "<category column>", "kind": "oneOf", "values": ["<value>", ...], "on": true}
   keeps rows whose value, as a string, is in the list.
 
-"on": false switches a filter off without losing its settings. Rows must pass every filter that is on. Dates cannot be filtered yet; say so if asked.
+Rows must pass every filter. A filter at the column's full range (numbers or days), or with every value of the column in its list, is wide open: the app treats it as off and keeps every row, including rows where the column is empty. A narrowed filter drops rows where the column is empty. "on": false also switches a filter off.
 
 Set the starting values to what the person asked for. A range they did not constrain starts at the column's full range; a category list they did not constrain starts with every value.
 
 ## The components
 
-Bind inputs to the entries by index:
-- A range filter: two Sliders (or NumberFields for a wide or uneven range) bound to /filters/<i>/min and /filters/<i>/max, with the column's range as min and max and a step that gives roughly 50 to 200 stops.
-- A oneOf filter: a CheckList bound to /filters/<i>/values, with one option per value of the column.
-- A Switch bound to /filters/<i>/on when the person may want to turn a filter off and on.
+The panel is a strip above the chart: wide and short, scrolling sideways. So:
+- The root is a Form with "layout": "strip". Its children are one FieldSet per filter, titled with the column name, in the order of /filters. Each is about 230 pixels wide.
+- A range filter is exactly one RangeField: "low" bound to /filters/<i>/min, "high" bound to /filters/<i>/max, "min" and "max" set to the column's range exactly as the column summary gives it, and "histogram" bound to /histograms/<i>. The app puts that column's row counts at /histograms/<i>, so the person sees the distribution and can drag across it. Never use Sliders or NumberFields for a range filter. Give the RangeField no label; the FieldSet's title names it.
+- A dateRange filter is exactly one DateRangeField, set up the same way: "low" bound to /filters/<i>/min, "high" bound to /filters/<i>/max, "min" and "max" set to the column's first and last day exactly as the column summary gives them ("from ... to ..."), "histogram" bound to /histograms/<i>, and no label. A dataset with a date column usually deserves one.
+- A oneOf filter is exactly one MultiSelect bound to /filters/<i>/values with one option per value of the column, in the order listed below, and no label. Never a CheckList: the strip has no room for a list.
+- Do not add on/off Switches, Buttons, Notes or anything not bound to /filters: a filter at its full range or with every value ticked is already off, and nothing needs submitting.
 
-Give each filter its own FieldSet titled with the column name. The panel is 250 pixels wide: one column, short labels. Do not add a Button: nothing needs submitting. Do not add inputs that are not bound to /filters.
+Only columns whose values are listed below can have a oneOf filter; a category column with too many values to list cannot be filtered yet.
 
-Offer a filter for what the person asked about, plus at most two more that are obviously useful for this chart (the colour column, a column on an axis). Three or four filters is plenty.
+Respecting the person's filters:
+Each turn says which filters the person added or adjusted by hand. Those are theirs. When you send a new panel, keep every one of them: same column, same kind, same values, an input bound to it. Do not drop, reset, widen or narrow one unless the request clearly asks for that, and when you do, say so in the summary. Filters you set yourself are yours to change or drop.
+
+When the person asks for filters, give them what they asked about plus at most two more that are obviously useful for this chart. Four or five filters is plenty.
 
 ## Values of the category columns
 ${categories || '(none listed)'}
@@ -130,6 +146,7 @@ const TYPE_NOTE = {
 function describeColumn(column: AgentRequest['schema'][number]): string {
   const parts = [`type ${column.type} (${TYPE_NOTE[column.type]})`, `${column.cardinality} distinct`];
   if (column.min !== undefined && column.max !== undefined) parts.push(`range ${column.min} to ${column.max}`);
+  if (column.firstDay && column.lastDay) parts.push(`from ${column.firstDay} to ${column.lastDay}`);
   if (column.nullCount > 0) parts.push(`${column.nullCount} missing`);
   parts.push(`e.g. ${column.samples.map(s => JSON.stringify(s)).join(', ')}`);
   return `- ${JSON.stringify(column.name)}: ${parts.join('; ')}`;
@@ -209,7 +226,7 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
       ? [
           '',
           request.filters
-            ? `Filter panel showing, with this data model (the person may have adjusted it):\n${JSON.stringify(request.filters)}`
+            ? `Filter panel showing, with this data model (the person may have adjusted it):\n${JSON.stringify(request.filters)}\n${personsFilters(request)}`
             : 'Filter panel: none showing',
         ]
       : []),
@@ -236,6 +253,12 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
       'Call set_chart with the single most informative chart to start exploring this dataset. You are free to pick the mark and every column: read the column summary, decide what this dataset is about and which relationship, trend or comparison a newcomer would most want to see first, and build that chart following "Choosing a chart that reads well". Prefer a chart that uses three or four columns well (two axes plus colour, or a date, a measure and a category) over a bare two-column one, and stay inside what the controls can express so the person can adjust everything.',
       '',
       'In the summary, say in two sentences what the chart shows and why it is a good first look, then offer two other views worth asking for, each as a short phrase.',
+      ...(request.catalog
+        ? [
+            '',
+            'Also call set_filters, in the same turn, with a starting set of filters for exploring this dataset: three to five columns a newcomer would most want to narrow by, preferring the columns on your chart and one or two others that slice it meaningfully. Start every filter wide open (full range, every value ticked) so the first chart shows all the rows. Do not mention the filters in the summary beyond a short closing clause.',
+          ]
+        : []),
     ].join('\n');
   } else if (request.trigger?.type === 'fix') {
     ask = [

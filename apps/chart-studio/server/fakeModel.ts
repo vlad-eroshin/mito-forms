@@ -52,13 +52,19 @@ function fakeFilterMessages(request: AgentRequest, bad: boolean): unknown[] {
   const sets: string[] = [];
   if (number) {
     const i = filters.length;
-    const step = Math.max((number.max! - number.min!) / 100, Number.EPSILON);
     filters.push({ column: number.name, kind: 'range', min: number.min, max: number.max, on: true });
     sets.push(`set${i}`);
     components.push(
-      { id: `set${i}`, component: bad ? 'RangeBrush' : 'FieldSet', title: number.name, children: [`min${i}`, `max${i}`] },
-      { id: `min${i}`, component: 'Slider', label: 'At least', min: number.min, max: number.max, step, value: { '@path': `/filters/${i}/min` } },
-      { id: `max${i}`, component: 'Slider', label: 'At most', min: number.min, max: number.max, step, value: { '@path': `/filters/${i}/max` } }
+      { id: `set${i}`, component: bad ? 'RangeBrush' : 'FieldSet', title: number.name, children: [`range${i}`] },
+      {
+        id: `range${i}`,
+        component: 'RangeField',
+        min: number.min,
+        max: number.max,
+        low: { '@path': `/filters/${i}/min` },
+        high: { '@path': `/filters/${i}/max` },
+        histogram: { '@path': `/histograms/${i}` },
+      }
     );
   }
   if (category) {
@@ -68,12 +74,12 @@ function fakeFilterMessages(request: AgentRequest, bad: boolean): unknown[] {
     sets.push(`set${i}`);
     components.push(
       { id: `set${i}`, component: 'FieldSet', title: category, children: [`values${i}`] },
-      { id: `values${i}`, component: 'CheckList', value: { '@path': `/filters/${i}/values` }, options: values.map(v => ({ label: v, value: v })) }
+      { id: `values${i}`, component: 'MultiSelect', value: { '@path': `/filters/${i}/values` }, options: values.map(v => ({ label: v, value: v })) }
     );
   }
   return [
     { version: '1.0', createSurface: { surfaceId, catalogId: request.catalog!.catalogId } },
     { version: '1.0', updateDataModel: { surfaceId, path: '/', value: { filters } } },
-    { version: '1.0', updateComponents: { surfaceId, components: [{ id: 'root', component: 'Form', children: sets }, ...components] } },
+    { version: '1.0', updateComponents: { surfaceId, components: [{ id: 'root', component: 'Form', layout: 'strip', children: sets }, ...components] } },
   ];
 }

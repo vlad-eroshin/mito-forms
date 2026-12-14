@@ -67,6 +67,8 @@ export type AgentRequest = {
   categories?: Record<string, string[]>;
   /** The filter panel's data model as it stands, when a panel is showing. */
   filters?: unknown;
+  /** Who last set each filter in `filters`, by position: the model, or the person (added or adjusted by hand). */
+  filterOrigins?: ('model' | 'user')[];
   filterRepair?: FilterRepairRequest;
 };
 

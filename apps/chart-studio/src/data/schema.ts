@@ -12,6 +12,9 @@ export type ColumnSchema = {
   /** Numeric columns only. */
   min?: number;
   max?: number;
+  /** Date columns only: the earliest and latest day, as YYYY-MM-DD. */
+  firstDay?: string;
+  lastDay?: string;
   samples: (string | number | boolean)[];
 };
 
@@ -28,6 +31,20 @@ const isMissing = (v: unknown) =>
 
 const looksLikeDate = (v: unknown) =>
   typeof v === 'string' && (ISO_DATE.test(v) || NAMED_DATE.test(v)) && !Number.isNaN(Date.parse(v));
+
+/**
+ * The calendar day of a date value, as YYYY-MM-DD. A value written ISO-style keeps the day it was
+ * written with; anything else ("Jan 1 2000") is read as local time. Days compare as text.
+ */
+export function dayOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) return null;
+  const d = new Date(time);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
 
 export function deriveSchema(rows: Row[]): ColumnSchema[] {
   const names: string[] = [];
@@ -52,6 +69,8 @@ function deriveColumn(name: string, rows: Row[]): ColumnSchema {
   let present = 0;
   let min = Infinity;
   let max = -Infinity;
+  let firstDay = '';
+  let lastDay = '';
 
   for (const row of rows) {
     const value = row[name];
@@ -68,6 +87,9 @@ function deriveColumn(name: string, rows: Row[]): ColumnSchema {
       if (value > max) max = value;
     } else if (looksLikeDate(value)) {
       dates++;
+      const day = dayOf(value);
+      if (day && (!firstDay || day < firstDay)) firstDay = day;
+      if (day && day > lastDay) lastDay = day;
     }
   }
 
@@ -90,6 +112,7 @@ function deriveColumn(name: string, rows: Row[]): ColumnSchema {
     cardinality: distinct.size,
     nullCount,
     ...(isNumeric && numbers > 0 ? { min, max } : {}),
+    ...(type === 'temporal' && firstDay ? { firstDay, lastDay } : {}),
     samples,
   };
 }

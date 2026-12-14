@@ -620,6 +620,16 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       fallback: 'linear',
       choices: SCALE_TYPES,
     }),
+    // Vega-Lite starts a number axis at zero unless told not to; ticked, the axis spans only the values drawn.
+    custom({
+      name: 'fitX',
+      fieldset: 'axes',
+      path: () => 'encoding.x.scale.zero',
+      render: CONDITIONS.xContinuousScale,
+      field: { type: 'switch', label: 'Fit X axis to the data' },
+      read: spec => spec.encoding.x?.scale?.zero === false,
+      write: (spec, value) => setPath(spec, 'encoding.x.scale.zero', value === true ? false : undefined),
+    }),
     pathSelect({
       name: 'xAxisPosition',
       fieldset: 'axes',
@@ -644,6 +654,16 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       render: CONDITIONS.yQuantitative,
       fallback: 'linear',
       choices: SCALE_TYPES,
+    }),
+    // Vega-Lite starts a number axis at zero unless told not to; ticked, the axis spans only the values drawn.
+    custom({
+      name: 'fitY',
+      fieldset: 'axes',
+      path: () => 'encoding.y.scale.zero',
+      render: CONDITIONS.yQuantitative,
+      field: { type: 'switch', label: 'Fit Y axis to the data' },
+      read: spec => spec.encoding.y?.scale?.zero === false,
+      write: (spec, value) => setPath(spec, 'encoding.y.scale.zero', value === true ? false : undefined),
     }),
     pathSelect({
       name: 'yAxisPosition',

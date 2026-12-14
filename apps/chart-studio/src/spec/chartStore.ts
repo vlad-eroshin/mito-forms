@@ -85,3 +85,13 @@ export function saveFilters(datasetId: string, panel: FilterPanelState | null): 
     // Without storage the filters simply do not survive a reload.
   }
 }
+
+/**
+ * Forget everything kept for one dataset: its chart, its conversation, its filters and the note
+ * that the agent already suggested a starting chart. The next time it opens is a first time.
+ */
+export function forgetDataset(datasetId: string): void {
+  for (const kind of ['chart', 'suggested', 'filters', 'turns']) {
+    localStorage.removeItem(`chart-studio:${kind}:${datasetId}`);
+  }
+}

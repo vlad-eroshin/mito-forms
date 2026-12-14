@@ -2,10 +2,24 @@ import carsUrl from 'vega-datasets/data/cars.json?url';
 import penguinsUrl from 'vega-datasets/data/penguins.json?url';
 import weatherUrl from 'vega-datasets/data/seattle-weather.csv?url';
 import moviesUrl from 'vega-datasets/data/movies.json?url';
+import gapminderUrl from 'vega-datasets/data/gapminder.json?url';
+import stocksUrl from 'vega-datasets/data/stocks.csv?url';
+import birdstrikesUrl from 'vega-datasets/data/birdstrikes.csv?url';
+import disastersUrl from 'vega-datasets/data/disasters.csv?url';
+import unemploymentUrl from 'vega-datasets/data/unemployment-across-industries.json?url';
 import type { Spec } from '../spec/spec';
 import { deriveSchema, type ColumnSchema, type Row } from './schema';
 
-export type DatasetId = 'cars' | 'penguins' | 'seattle-weather' | 'movies';
+export type DatasetId =
+  | 'cars'
+  | 'penguins'
+  | 'seattle-weather'
+  | 'movies'
+  | 'gapminder'
+  | 'stocks'
+  | 'birdstrikes'
+  | 'disasters'
+  | 'unemployment';
 
 export type DatasetInfo = {
   id: DatasetId;
@@ -69,6 +83,79 @@ export const DATASETS: DatasetInfo[] = [
       encoding: {
         x: { field: 'Major Genre', type: 'nominal' },
         y: { field: 'IMDB Rating', type: 'quantitative', aggregate: 'mean' },
+      },
+    },
+  },
+  {
+    // Countries every five years from 1955 to 2005: population, life expectancy, fertility.
+    id: 'gapminder',
+    file: 'gapminder.json',
+    url: gapminderUrl,
+    defaultSpec: {
+      title: 'Fertility vs Life Expectancy',
+      mark: { type: 'point' },
+      encoding: {
+        x: { field: 'fertility', type: 'quantitative' },
+        y: { field: 'life_expect', type: 'quantitative', scale: { zero: false } },
+      },
+    },
+  },
+  {
+    // Monthly share prices of five technology companies, 2000 to 2010.
+    id: 'stocks',
+    file: 'stocks.csv',
+    url: stocksUrl,
+    defaultSpec: {
+      title: 'Share Price by Company',
+      mark: { type: 'line' },
+      encoding: {
+        x: { field: 'date', type: 'temporal' },
+        y: { field: 'price', type: 'quantitative' },
+        color: { field: 'symbol', type: 'nominal' },
+      },
+    },
+  },
+  {
+    // Ten thousand aircraft bird strikes: species, phase of flight, time of day, repair cost.
+    id: 'birdstrikes',
+    file: 'birdstrikes.csv',
+    url: birdstrikesUrl,
+    defaultSpec: {
+      title: 'Bird Strikes by Phase of Flight',
+      mark: { type: 'bar' },
+      encoding: {
+        x: { field: 'Phase of flight', type: 'nominal' },
+        y: { type: 'quantitative', aggregate: 'count' },
+      },
+    },
+  },
+  {
+    // Deaths from natural disasters worldwide by kind and year, 1900 to 2017.
+    id: 'disasters',
+    file: 'disasters.csv',
+    url: disastersUrl,
+    defaultSpec: {
+      title: 'Deaths from Natural Disasters by Year',
+      mark: { type: 'bar' },
+      encoding: {
+        x: { field: 'Year', type: 'ordinal' },
+        y: { field: 'Deaths', type: 'quantitative', aggregate: 'sum' },
+        color: { field: 'Entity', type: 'nominal' },
+      },
+    },
+  },
+  {
+    // US unemployment by industry, monthly, 2000 to 2010.
+    id: 'unemployment',
+    file: 'unemployment-across-industries.json',
+    url: unemploymentUrl,
+    defaultSpec: {
+      title: 'Unemployed by Industry',
+      mark: { type: 'area' },
+      encoding: {
+        x: { field: 'date', type: 'temporal', timeUnit: 'yearmonth' },
+        y: { field: 'count', type: 'quantitative', aggregate: 'sum' },
+        color: { field: 'series', type: 'nominal' },
       },
     },
   },
