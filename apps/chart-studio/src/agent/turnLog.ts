@@ -27,6 +27,10 @@ export type Turn = {
   restored?: string[];
   /** Hand edits the model changed without saying so that could not be put back. */
   forced?: string[];
+  /** What became of a filter panel the model sent with this turn. */
+  filters?: 'shown' | 'repaired' | 'rejected';
+  /** Why the filter panel was rejected, or what was wrong before the repair. */
+  filterErrors?: string[];
   model?: string;
 };
 
@@ -67,6 +71,9 @@ export function summarizeTurns(turns: Turn[]): TurnSummary[] {
     .slice(-MAX_TURNS_SENT)
     .map(turn => {
       const notes = [CHART_NOTE[turn.outcome]];
+      if (turn.filters) {
+        notes.push(turn.filters === 'rejected' ? 'filter panel rejected as invalid, not shown' : 'filter panel shown');
+      }
       if (turn.restored?.length) notes.push(`hand edits put back because they were not declared: ${turn.restored.join(', ')}`);
       return {
         user: !turn.auto

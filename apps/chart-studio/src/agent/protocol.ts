@@ -24,6 +24,18 @@ export type RepairRequest = {
   errors: string[];
 };
 
+/** Why the browser turned down a `set_filters` call. Sent back so the model can repair it once. */
+export type FilterRepairRequest = {
+  rejectedMessages: unknown;
+  errors: string[];
+};
+
+/**
+ * What the browser can render, in A2UI's terms: the catalog it supports, as prompt text. Sent by
+ * the renderer, as A2UI has a renderer advertise its catalogs, so the function needs no copy.
+ */
+export type RendererCatalog = { catalogId: string; prompt: string };
+
 /** The person switched the mark in the controls; the model is asked to rearrange the chart to suit. */
 export type MarkSwitch = { type: 'mark_switch'; from: string; to: string };
 
@@ -49,6 +61,13 @@ export type AgentRequest = {
   /** Set when the turn was started by a control instead of a typed message. */
   trigger?: Trigger;
   repair?: RepairRequest;
+  /** Present when the browser can show a filter panel. Without it the model is not offered one. */
+  catalog?: RendererCatalog;
+  /** Every value of each low-cardinality category column, for filter choices. */
+  categories?: Record<string, string[]>;
+  /** The filter panel's data model as it stands, when a panel is showing. */
+  filters?: unknown;
+  filterRepair?: FilterRepairRequest;
 };
 
 /** A declared change to something the user edited by hand. */
@@ -56,9 +75,13 @@ export type Override = { path: string; reason: string };
 
 export type SetChartCall = { spec: unknown; overrides: Override[] };
 
+/** A filter panel, as A2UI v1.0 messages for one surface. */
+export type SetFiltersCall = { messages: unknown[] };
+
 export type AgentResponse = {
   text: string;
   setChart?: SetChartCall;
+  setFilters?: SetFiltersCall;
   model: string;
   usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number };
 };

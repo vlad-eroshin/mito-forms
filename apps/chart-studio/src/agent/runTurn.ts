@@ -11,6 +11,9 @@ import {
   type SetChartCall,
 } from './protocol';
 import { summarizeTurns, type Turn } from './turnLog';
+import { listCategories, type FilterModel, type FilterPanelState } from '../filters/filters';
+import { rendererCatalog } from '../a2ui/catalogInfo';
+import type { FilterCheck } from '../a2ui/filterSurface';
 import { validateSpec, type ValidationResult } from './validate';
 
 export type TurnContext = {
@@ -25,6 +28,8 @@ export type TurnContext = {
   turns: Turn[];
   /** Set when a control started the turn. */
   trigger?: Trigger;
+  /** The filter panel's data model, when one is showing. */
+  filters?: FilterModel;
   /**
    * The chart as it is right now. A turn takes seconds and the person can keep editing meanwhile,
    * so hand edits are enforced against this, not against what was sent.
@@ -37,6 +42,8 @@ export type TurnResult = {
   spec?: Spec;
   /** Hand-edited paths whose values are now the model's, so they stop counting as hand edits. */
   releasedPaths?: string[];
+  /** A filter panel that passed every check, to show in place of any earlier one. */
+  filterPanel?: FilterPanelState;
 };
 
 class RequestFailed extends Error {}
@@ -166,8 +173,50 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
     return turn.outcome === 'chart_rejected' ? { turn } : { turn, spec: result.spec, releasedPaths: result.released };
   };
 
-  try {
-    const first = await ask(request, signal);
+  /** The filter half of a turn: check the panel, give the model one repair, and report. */
+  const settleFilters = async (first: AgentResponse): Promise<Pick<TurnResult, 'filterPanel'> & Partial<Turn>> => {
+    if (!first.setFilters) return {};
+    // The renderer is loaded only now, the first time a panel has to be checked.
+    const { checkFilterMessages } = await import('../a2ui/filterSurface');
+    const firstCheck = checkFilterMessages(first.setFilters.messages, context.schema);
+    if (firstCheck.ok) {
+      return { filters: 'shown', filterPanel: { messages: first.setFilters.messages, model: firstCheck.model } };
+    }
+    logFailure({
+      kind: 'filters_rejected',
+      datasetId: context.datasetId,
+      model: first.model,
+      message: logged,
+      errors: firstCheck.errors,
+      rejectedSpec: first.setFilters.messages,
+    });
+    const second = await ask(
+      { ...request, filterRepair: { rejectedMessages: first.setFilters.messages, errors: firstCheck.errors } },
+      signal
+    );
+    const secondCheck: FilterCheck = second.setFilters
+      ? checkFilterMessages(second.setFilters.messages, context.schema)
+      : { ok: false, errors: ['The model did not call set_filters on the retry.'] };
+    if (secondCheck.ok && second.setFilters) {
+      return {
+        filters: 'repaired',
+        filterErrors: firstCheck.errors,
+        filterPanel: { messages: second.setFilters.messages, model: secondCheck.model },
+      };
+    }
+    const errors = secondCheck.ok ? [] : secondCheck.errors;
+    logFailure({
+      kind: 'filter_repair_failed',
+      datasetId: context.datasetId,
+      model: second.model,
+      message: logged,
+      errors,
+      rejectedSpec: second.setFilters?.messages,
+    });
+    return { filters: 'rejected', filterErrors: errors };
+  };
+
+  const chartTurn = async (first: AgentResponse): Promise<TurnResult> => {
     if (!first.setChart) {
       return { turn: { ...base, assistant: first.text, outcome: 'answered', model: first.model } };
     }
@@ -214,6 +263,20 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
     return {
       turn: { ...base, assistant: second.text || first.text, outcome: 'chart_rejected', errors, model: second.model },
     };
+  };
+
+  try {
+    const catalog = await rendererCatalog().catch(() => undefined);
+    if (catalog) {
+      request.catalog = catalog;
+      request.categories = listCategories(context.schema, context.rows);
+      request.filters = context.filters;
+    }
+    const first = await ask(request, signal);
+    const result = await chartTurn(first);
+    if (result.turn.outcome === 'superseded') return result;
+    const { filterPanel, ...filterNotes } = await settleFilters(first);
+    return { ...result, turn: { ...result.turn, ...filterNotes }, filterPanel };
   } catch (error) {
     if (signal.aborted) throw error;
     const reason = error instanceof Error ? error.message : String(error);

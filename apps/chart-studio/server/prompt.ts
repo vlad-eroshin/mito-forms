@@ -44,6 +44,82 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
   },
 };
 
+export const SET_FILTERS_TOOL: Anthropic.Beta.BetaTool = {
+  name: 'set_filters',
+  description:
+    'Show the person a filter panel beside the chart, or replace the one showing. Call this when they ' +
+    'ask to filter, narrow down, focus on or exclude part of the data, or ask for filter controls. ' +
+    'The panel is drawn from A2UI messages you write; the person then adjusts it themselves and the ' +
+    'chart follows at once, with no further turn. Send the complete panel every time. The app ' +
+    'validates the messages; if they are rejected you get the errors back once to repair them.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      messages: {
+        type: 'array',
+        description:
+          'A2UI v1.0 messages for one surface, in this order: createSurface, updateDataModel, ' +
+          'updateComponents. See "The filter panel" for their exact shape.',
+        items: { type: 'object' },
+      },
+      summary: {
+        type: 'string',
+        description: 'One sentence telling the person which filters you set up and their starting values.',
+      },
+    },
+    required: ['messages', 'summary'],
+  },
+};
+
+function filterSection(request: AgentRequest): string {
+  if (!request.catalog) return '';
+  const categories = Object.entries(request.categories ?? {})
+    .map(([name, values]) => `- ${JSON.stringify(name)}: ${values.map(v => JSON.stringify(v)).join(', ')}`)
+    .join('\n');
+  return `
+
+# The filter panel
+
+Filtering rows is not done in the spec. Do not add a filter transform to the chart for a request to filter: use set_filters, which gives the person controls they can keep adjusting. You may call set_chart and set_filters in the same turn when a request needs both.
+
+set_filters takes three A2UI v1.0 messages, all for the surface "filters":
+
+1. {"version": "1.0", "createSurface": {"surfaceId": "filters", "catalogId": ${JSON.stringify(request.catalog.catalogId)}}}
+2. {"version": "1.0", "updateDataModel": {"surfaceId": "filters", "path": "/", "value": {"filters": [...]}}}
+3. {"version": "1.0", "updateComponents": {"surfaceId": "filters", "components": [...]}}
+
+## The data model the app reads
+
+The app applies whatever is at /filters to the rows, live, as the person edits. Each entry is one of:
+
+- {"column": "<numeric column>", "kind": "range", "min": <number>, "max": <number>, "on": true}
+  keeps rows whose value is between min and max, inclusive.
+- {"column": "<category column>", "kind": "oneOf", "values": ["<value>", ...], "on": true}
+  keeps rows whose value, as a string, is in the list.
+
+"on": false switches a filter off without losing its settings. Rows must pass every filter that is on. Dates cannot be filtered yet; say so if asked.
+
+Set the starting values to what the person asked for. A range they did not constrain starts at the column's full range; a category list they did not constrain starts with every value.
+
+## The components
+
+Bind inputs to the entries by index:
+- A range filter: two Sliders (or NumberFields for a wide or uneven range) bound to /filters/<i>/min and /filters/<i>/max, with the column's range as min and max and a step that gives roughly 50 to 200 stops.
+- A oneOf filter: a CheckList bound to /filters/<i>/values, with one option per value of the column.
+- A Switch bound to /filters/<i>/on when the person may want to turn a filter off and on.
+
+Give each filter its own FieldSet titled with the column name. The panel is 250 pixels wide: one column, short labels. Do not add a Button: nothing needs submitting. Do not add inputs that are not bound to /filters.
+
+Offer a filter for what the person asked about, plus at most two more that are obviously useful for this chart (the colour column, a column on an axis). Three or four filters is plenty.
+
+## Values of the category columns
+${categories || '(none listed)'}
+
+## The catalog
+
+${request.catalog.prompt}`;
+}
+
 const TYPE_NOTE = {
   quantitative: 'number',
   nominal: 'category',
@@ -73,7 +149,7 @@ How to work:
 - Use column names exactly as written below, including spaces and capitalisation. A misspelt field renders an empty chart.
 - Keep to a single view: one mark with x, y, colour and similar channels. No layers, concatenation, repeat or selections, because the controls cannot represent them and the person would lose the ability to adjust the chart. Small multiples are available through the encoding.facet channel only.
 - A category axis with many values does not get squeezed: the app gives each category a fixed step and lets the chart scroll. So a column with dozens or hundreds of values is usable on an axis, and reads best on y with the number on x, where the labels are horizontal. A column with thousands of values (the distinct counts are below) is still rarely what a chart should have on an axis; prefer a summary by a coarser column.
-- Do not add filter transforms. Filtering is not available yet; if the person asks to filter, say so and offer what a chart can do instead, such as colouring by that column or narrowing an axis.
+${request.catalog ? '- Do not add filter transforms. To filter rows, call set_filters, which gives the person a filter panel (see "The filter panel").' : '- Do not add filter transforms. Filtering is not available yet; if the person asks to filter, say so and offer what a chart can do instead, such as colouring by that column or narrowing an axis.'}
 - Aggregate with encoding-level aggregate, bin and timeUnit rather than transforms where you can, since those are what the controls read.
 - For bar, line and area marks, set an explicit aggregate on the number whenever more than one row can land on the same position, which is the usual case (compare the column's distinct count with the row count). Without one, Vega-Lite silently stacks or overdraws the rows, and the Aggregate control reads "None" while the bars show a sum. Leave the aggregate out only when each position is a single row. The controls themselves default to sum when the person sets up one of these charts by hand; choose the aggregate that fits the column instead (a rating or a rate is averaged, an amount is summed).
 
@@ -108,7 +184,7 @@ Respecting hand edits:
 Each turn lists the spec paths the person set by hand. They chose those values on purpose, so carry them over unchanged unless their request clearly asks for something that conflicts. When you do change or remove one, list it in set_chart's overrides with a reason. A path that no longer applies after a legitimate change (for example a point size after switching to bars) counts as an override too. The app checks this: any hand-edited value you change without listing it is put back, which can leave the chart in a state you did not intend.
 
 The dataset is ${request.datasetFile}: ${request.rowCount} rows, ${request.schema.length} columns.
-${request.schema.map(describeColumn).join('\n')}`;
+${request.schema.map(describeColumn).join('\n')}${filterSection(request)}`;
 }
 
 /** The per-turn part: the current state, then the request (or the rejection to repair). */
@@ -129,6 +205,14 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
     request.editedPaths.length > 0
       ? `Edited by hand: ${request.editedPaths.join(', ')}`
       : 'Edited by hand: nothing yet',
+    ...(request.catalog
+      ? [
+          '',
+          request.filters
+            ? `Filter panel showing, with this data model (the person may have adjusted it):\n${JSON.stringify(request.filters)}`
+            : 'Filter panel: none showing',
+        ]
+      : []),
   ].join('\n');
 
   let ask = `Request: ${request.message}`;
@@ -177,6 +261,19 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
       ...request.repair.errors.map(error => `- ${error}`),
       '',
       'Call set_chart again with a corrected spec. This is the only retry.',
+    ].join('\n');
+  }
+  if (request.filterRepair) {
+    content += [
+      '',
+      '',
+      'You answered with the set_filters messages below, and the app rejected them:',
+      JSON.stringify(request.filterRepair.rejectedMessages, null, 2),
+      '',
+      'Problems found:',
+      ...request.filterRepair.errors.map(error => `- ${error}`),
+      '',
+      'Call set_filters again with corrected messages, and nothing else. This is the only retry.',
     ].join('\n');
   }
   messages.push({ role: 'user', content });

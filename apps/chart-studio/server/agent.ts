@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { AgentError, AgentErrorKind, AgentRequest, AgentResponse, Override } from '../src/agent/protocol';
 import { fakeModel } from './fakeModel.js';
-import { buildMessages, buildSystemPrompt, SET_CHART_TOOL } from './prompt.js';
+import { buildMessages, buildSystemPrompt, SET_CHART_TOOL, SET_FILTERS_TOOL } from './prompt.js';
 
 export type AgentEnv = {
   ANTHROPIC_API_KEY?: string;
@@ -77,7 +77,8 @@ async function callModel(client: Anthropic, model: string, body: AgentRequest): 
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     system: [{ type: 'text', text: buildSystemPrompt(body), cache_control: { type: 'ephemeral' } }],
-    tools: [SET_CHART_TOOL],
+    // The filter panel is offered only to a browser that said it can render one.
+    tools: body.catalog ? [SET_CHART_TOOL, SET_FILTERS_TOOL] : [SET_CHART_TOOL],
     messages: buildMessages(body),
   });
 
@@ -91,6 +92,8 @@ async function callModel(client: Anthropic, model: string, body: AgentRequest): 
   let text = '';
   let summary = '';
   let setChart: AgentResponse['setChart'];
+  let setFilters: AgentResponse['setFilters'];
+  let filterSummary = '';
   for (const block of response.content) {
     if (block.type === 'text') text += block.text;
     // Only the first call counts: the chart has one spec.
@@ -99,12 +102,18 @@ async function callModel(client: Anthropic, model: string, body: AgentRequest): 
       setChart = { spec: input.spec, overrides: readOverrides(input.overrides) };
       if (typeof input.summary === 'string') summary = input.summary;
     }
+    if (block.type === 'tool_use' && block.name === SET_FILTERS_TOOL.name && !setFilters) {
+      const input = block.input as { messages?: unknown; summary?: unknown };
+      setFilters = { messages: Array.isArray(input.messages) ? input.messages : [] };
+      if (typeof input.summary === 'string') filterSummary = input.summary;
+    }
   }
 
   return {
     // With a chart change, the tool's summary is the reply; text alongside a tool call is rare.
-    text: (summary || text).trim(),
+    text: ([summary, filterSummary].filter(Boolean).join(' ') || text).trim(),
     setChart,
+    setFilters,
     model: response.model,
     usage: {
       inputTokens: response.usage.input_tokens,

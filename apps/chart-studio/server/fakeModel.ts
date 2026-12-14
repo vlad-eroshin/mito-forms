@@ -8,6 +8,8 @@ import type { AgentRequest, AgentResponse } from '../src/agent/protocol';
  *   "bar" / "line" / "area" / "point"  switch the mark
  *   "broken"                            sends a spec with an unknown field, then repairs it
  *   "hopeless"                          sends a broken spec even on the retry
+ *   "filter"                            shows a filter panel for the first number and category columns
+ *   "bad filter"                        sends a panel with an unknown component, then repairs it
  */
 export function fakeModel(request: AgentRequest): AgentResponse {
   const text = request.message.toLowerCase();
@@ -17,6 +19,10 @@ export function fakeModel(request: AgentRequest): AgentResponse {
     encoding: { ...request.spec.encoding, x: { field: 'no_such_column', type: 'quantitative' } },
   };
 
+  if (request.catalog && (text.includes('filter') || request.filterRepair)) {
+    const bad = text.includes('bad filter') && !request.filterRepair;
+    return { ...base, text: 'Here are some filters.', setFilters: { messages: fakeFilterMessages(request, bad) } };
+  }
   if (text.includes('hopeless') || (text.includes('broken') && !request.repair)) {
     return { ...base, text: 'Here is the chart.', setChart: { spec: broken, overrides: [] } };
   }
@@ -35,4 +41,39 @@ export function fakeModel(request: AgentRequest): AgentResponse {
     };
   }
   return { ...base, text: 'The fake model only understands mark names, "broken" and "hopeless".' };
+}
+
+function fakeFilterMessages(request: AgentRequest, bad: boolean): unknown[] {
+  const surfaceId = 'filters';
+  const number = request.schema.find(c => c.type === 'quantitative' && c.min !== undefined);
+  const category = Object.keys(request.categories ?? {})[0];
+  const filters: unknown[] = [];
+  const components: Record<string, unknown>[] = [];
+  const sets: string[] = [];
+  if (number) {
+    const i = filters.length;
+    const step = Math.max((number.max! - number.min!) / 100, Number.EPSILON);
+    filters.push({ column: number.name, kind: 'range', min: number.min, max: number.max, on: true });
+    sets.push(`set${i}`);
+    components.push(
+      { id: `set${i}`, component: bad ? 'RangeBrush' : 'FieldSet', title: number.name, children: [`min${i}`, `max${i}`] },
+      { id: `min${i}`, component: 'Slider', label: 'At least', min: number.min, max: number.max, step, value: { '@path': `/filters/${i}/min` } },
+      { id: `max${i}`, component: 'Slider', label: 'At most', min: number.min, max: number.max, step, value: { '@path': `/filters/${i}/max` } }
+    );
+  }
+  if (category) {
+    const i = filters.length;
+    const values = request.categories![category];
+    filters.push({ column: category, kind: 'oneOf', values, on: true });
+    sets.push(`set${i}`);
+    components.push(
+      { id: `set${i}`, component: 'FieldSet', title: category, children: [`values${i}`] },
+      { id: `values${i}`, component: 'CheckList', value: { '@path': `/filters/${i}/values` }, options: values.map(v => ({ label: v, value: v })) }
+    );
+  }
+  return [
+    { version: '1.0', createSurface: { surfaceId, catalogId: request.catalog!.catalogId } },
+    { version: '1.0', updateDataModel: { surfaceId, path: '/', value: { filters } } },
+    { version: '1.0', updateComponents: { surfaceId, components: [{ id: 'root', component: 'Form', children: sets }, ...components] } },
+  ];
 }
