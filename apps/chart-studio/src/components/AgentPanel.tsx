@@ -119,6 +119,25 @@ function TurnView({ turn, onUndo }: { turn: Turn; onUndo?: () => void }) {
           ))}
         </ul>
       )}
+      {turn.filters && (
+        <div className={`text-[11px] ${turn.filters === 'rejected' ? 'text-amber-700' : 'text-muted-foreground'}`} data-testid="turn-filters">
+          {turn.filters === 'shown' && 'Filters added above the chart.'}
+          {turn.filters === 'repaired' && 'Filters added above the chart after one repair.'}
+          {turn.filters === 'rejected' && 'The filters it sent were not valid, so none are shown.'}
+        </div>
+      )}
+      {turn.filterErrors && turn.filterErrors.length > 0 && (
+        <details className="text-[11px] text-muted-foreground">
+          <summary className="cursor-pointer">
+            {turn.filters === 'repaired' ? 'What was wrong with the panel the first time' : 'Details'}
+          </summary>
+          <ul className="mt-1 mb-0 flex list-disc flex-col gap-0.5 pl-4 font-mono text-[10.5px] leading-normal">
+            {turn.filterErrors.map(error => (
+              <li key={error}>{error}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {turn.errors && turn.errors.length > 0 && (
         <details className="text-[11px] text-muted-foreground">
           <summary className="cursor-pointer">

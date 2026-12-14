@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { DataStatus, FormEditor, ResultFormat, type DataSourceState, type ParamsMap } from '@mito-forms/core';
 import type { Trigger } from './agent/protocol';
 import { runTurn } from './agent/runTurn';
@@ -17,7 +17,18 @@ import {
 import { buildDeclaration } from './controls/declaration';
 import { ModelChangedContext, studioRegistry } from './controls/registry';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
-import { lastDatasetId, loadChart, markSuggested, saveChart, wasSuggested } from './spec/chartStore';
+import {
+  addFilter,
+  addableColumns,
+  MODEL_MARK,
+  originsAfterAgent,
+  originsAfterEdit,
+  removeFilter,
+  wideOpenFilter,
+} from './filters/filterMessages';
+import { rendererCatalog } from './a2ui/catalogInfo';
+import { applyFilters, filterHistograms, listCategories, openUp, type FilterModel, type FilterPanelState } from './filters/filters';
+import { forgetDataset, lastDatasetId, loadChart, loadFilters, markSuggested, saveChart, saveFilters, wasSuggested } from './spec/chartStore';
 import type { Spec } from './spec/spec';
 
 /**
@@ -84,6 +95,10 @@ function openDataset(datasetId: DatasetId): StudioState {
 const initialState = (): StudioState => openDataset(lastDatasetId(DATASETS.map(d => d.id)) ?? DATASETS[0].id);
 
 const AUTO_ARRANGE_KEY = 'chart-studio:auto-arrange';
+const FILTERS_OPEN_KEY = 'chart-studio:filters-open';
+
+// The A2UI renderer is loaded only when the agent has sent a panel to draw.
+const FilterPanel = lazy(() => import('./a2ui/FilterPanel'));
 
 /** A model layout the person can still take back, and what to go back to. */
 type Undo = { turnId: string; result: Spec; previous: ChartState };
@@ -138,6 +153,70 @@ export function App() {
   const info = getDatasetInfo(datasetId);
   const ready = dataset !== null && dataset.info.id === datasetId;
 
+  // The agent's filter panel, per dataset: its A2UI messages and the values last set in it.
+  const [filterPanel, setFilterPanel] = useState<FilterPanelState | null>(() => loadFilters(datasetId));
+  // The panel is always there; it only folds. Whether it is folded is remembered.
+  const [filtersOpen, setFiltersOpen] = useState(() => localStorage.getItem(FILTERS_OPEN_KEY) !== 'closed');
+  const toggleFilters = (open: boolean) => {
+    setFiltersOpen(open);
+    localStorage.setItem(FILTERS_OPEN_KEY, open ? 'open' : 'closed');
+  };
+  // Bumped to rebuild the surface after its values are set from outside it.
+  const [filterReset, setFilterReset] = useState(0);
+  const filterPanelRef = useRef(filterPanel);
+  filterPanelRef.current = filterPanel;
+  const commitFilters = useCallback(
+    (next: FilterPanelState | null) => {
+      filterPanelRef.current = next;
+      setFilterPanel(next);
+      saveFilters(datasetId, next);
+    },
+    [datasetId]
+  );
+  const handleFilterEdit = useCallback(
+    (model: FilterModel) => {
+      const current = filterPanelRef.current;
+      if (!current || JSON.stringify(model.filters) === JSON.stringify(current.model.filters)) return;
+      commitFilters({ ...current, model, origins: originsAfterEdit(current, model.filters) });
+    },
+    [commitFilters]
+  );
+  const columnFacts = useMemo(
+    () => ({ schema: dataset?.schema ?? [], categories: dataset ? listCategories(dataset.schema, dataset.rows) : {} }),
+    [dataset]
+  );
+  /** The person's own filter on a column they picked, wide open, at the end of the strip. */
+  const addOwnFilter = async (column: string) => {
+    const filter = wideOpenFilter(column, columnFacts);
+    if (!filter) return;
+    const { catalogId } = await rendererCatalog();
+    commitFilters(addFilter(filterPanelRef.current, filter, columnFacts, catalogId));
+    toggleFilters(true);
+  };
+  const removeOwnFilter = async (index: number) => {
+    const current = filterPanelRef.current;
+    if (!current || !current.model.filters[index]) return;
+    const { catalogId } = await rendererCatalog();
+    commitFilters(removeFilter(current, index, columnFacts, catalogId));
+  };
+  const addable = addableColumns(columnFacts, filterPanel?.model.filters.map(f => f.column) ?? []);
+  const filterMarks = (filterPanel?.model.filters ?? []).map((_, i) =>
+    (filterPanel?.origins?.[i] ?? 'model') === 'model' ? MODEL_MARK : ''
+  );
+
+  /** Open every filter up: the full range, every value. The filters themselves stay in the panel. */
+  const showAllRows = () => {
+    const current = filterPanelRef.current;
+    if (!current) return;
+    commitFilters({ ...current, model: openUp(current.model, columnFacts) });
+    setFilterReset(n => n + 1);
+  };
+  // The chart draws the rows that pass the filters; the spec itself is never touched by them.
+  const visibleRows = useMemo(
+    () => (dataset ? applyFilters(dataset.rows, filterPanel?.model, columnFacts) : []),
+    [columnFacts, dataset, filterPanel?.model]
+  );
+
   // The conversation lives in the browser, one per dataset; the agent function keeps nothing.
   const [turns, setTurns] = useState<Turn[]>(() => loadTurns(datasetId));
   const [pending, setPending] = useState<Pending | null>(null);
@@ -154,6 +233,7 @@ export function App() {
 
   useEffect(() => {
     setTurns(loadTurns(datasetId));
+    setFilterPanel(loadFilters(datasetId));
     setPending(null);
     setUndo(null);
     setHeldSpec(null);
@@ -204,6 +284,8 @@ export function App() {
             editedPaths: chart.editedPaths,
             turns: turnsRef.current,
             trigger,
+            filters: filterPanelRef.current?.model,
+            filterOrigins: filterPanelRef.current?.origins,
             latest: () => stateRef.current,
           },
           controller.signal
@@ -224,6 +306,12 @@ export function App() {
           // Only a layout the person did not ask for in words gets an undo.
           setUndo(trigger ? { turnId: result.turn.id, result: result.spec, previous: before } : null);
         }
+        if (result.filterPanel) {
+          commitFilters({
+            ...result.filterPanel,
+            origins: originsAfterAgent(filterPanelRef.current, result.filterPanel.model.filters),
+          });
+        }
         // An answer the person has already moved past is not worth a line in the conversation.
         if (result.turn.outcome !== 'superseded' && !quiet) commitTurns([...turnsRef.current, result.turn]);
         setPending(null);
@@ -233,7 +321,7 @@ export function App() {
         // Aborted: replaced by a newer turn, or the dataset changed. Whoever aborted owns the panel now.
       }
     },
-    [commitTurns, controls, dataset, datasetId, info.file]
+    [commitFilters, commitTurns, controls, dataset, datasetId, info.file]
   );
 
   const handleEdit = useCallback(
@@ -322,8 +410,25 @@ export function App() {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            data-testid="start-over"
+            disabled={pending !== null}
+            title="Forget this dataset's chart, conversation and filters, and let the agent set it up again"
+            onClick={() => {
+              if (!window.confirm(`Start ${info.file} over? Its chart, conversation and filters will be forgotten.`)) return;
+              forgetDataset(datasetId);
+              window.location.reload();
+            }}
+            className="flex cursor-pointer items-center gap-1.5 rounded-md border border-white/30 bg-white/10 px-2.5 py-1 text-[12px] font-medium text-bar-foreground hover:bg-white/20 disabled:cursor-default disabled:opacity-40"
+          >
+            <span aria-hidden="true">↺</span>
+            Start over
+          </button>
           <div className="font-mono text-[12px] text-bar-muted" data-testid="row-count">
-            {ready ? `${dataset.rows.length} rows · ${dataset.schema.length} columns` : 'loading…'}
+            {ready
+              ? `${visibleRows.length === dataset.rows.length ? '' : `${visibleRows.length} of `}${dataset.rows.length} rows · ${dataset.schema.length} columns`
+              : 'loading…'}
           </div>
         </header>
 
@@ -331,7 +436,8 @@ export function App() {
           <aside className="flex w-[280px] flex-none flex-col border-r border-border bg-card">
             <PanelHeader icon="controls" title="Chart controls" />
             {/* `relative` keeps the selects' hidden native inputs inside this scroll area. */}
-            <div className="relative min-h-0 flex-1 overflow-y-auto px-4 pb-[18px]">
+            <div className="relative min-h-0 flex-1 overflow-y-auto">
+            <div className="px-4 pb-[18px]">
             {ready && (
               <ModelChangedContext.Provider value={modelChanged}>
                 <FormEditor<Spec>
@@ -346,6 +452,7 @@ export function App() {
                 />
               </ModelChangedContext.Provider>
             )}
+            </div>
             </div>
           </aside>
 
@@ -412,7 +519,90 @@ export function App() {
                 {loadError}
               </div>
             )}
-            {ready && <ChartView spec={heldSpec ?? spec} rows={dataset.rows} schema={dataset.schema} fit={fitChart} onScrollsChange={setChartScrolls} busy={pending?.auto ? pending.text : null} />}
+            {ready && (
+              <section
+                aria-label="Filters"
+                className="flex-none overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(11,34,56,0.04)]"
+                data-testid="filters"
+              >
+                <div className="flex items-center gap-2 bg-muted px-3 py-1.5">
+                  <button
+                    type="button"
+                    aria-expanded={filtersOpen}
+                    aria-controls="filter-strip"
+                    onClick={() => toggleFilters(!filtersOpen)}
+                    className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-strong"
+                  >
+                    <span aria-hidden="true" className="w-2.5">{filtersOpen ? '▾' : '▸'}</span>
+                    Filters
+                  </button>
+                  <span className="font-mono text-[11px] text-muted-foreground" data-testid="filter-count">
+                    {!filterPanel
+                      ? 'none yet'
+                      : visibleRows.length === dataset.rows.length
+                        ? `all ${dataset.rows.length} rows`
+                        : `${visibleRows.length} of ${dataset.rows.length} rows`}
+                  </span>
+                  <span className="ml-auto" />
+                  {addable.length > 0 && (
+                    <select
+                      aria-label="Add a filter"
+                      title="Add a filter on a column you choose"
+                      data-testid="add-filter"
+                      value=""
+                      onChange={event => void addOwnFilter(event.target.value)}
+                      className="w-[92px] cursor-pointer appearance-none rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+                    >
+                      <option value="">＋ Add filter</option>
+                      {addable.map(name => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {filterPanel && visibleRows.length !== dataset.rows.length && (
+                    <button
+                      type="button"
+                      onClick={showAllRows}
+                      title="Open every filter up again. The filters stay."
+                      className="cursor-pointer rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+                    >
+                      Show all rows
+                    </button>
+                  )}
+                </div>
+                {/* Hidden, not unmounted, when collapsed: the surface and its values stay as they are. */}
+                <div id="filter-strip" hidden={!filtersOpen}>
+                  {filterPanel ? (
+                    <Suspense fallback={<div className="px-3 py-2.5 text-[12px] text-muted-foreground">Loading filters…</div>}>
+                      {/* Keyed by its messages: a new panel from the agent starts a new surface. */}
+                      <FilterPanel
+                        key={`${filterReset}:${JSON.stringify(filterPanel.messages)}`}
+                        panel={filterPanel}
+                        histograms={filterHistograms(filterPanel.model, dataset.schema, dataset.rows)}
+                        marks={filterMarks}
+                        onChange={handleFilterEdit}
+                        onRemove={index => void removeOwnFilter(index)}
+                      />
+                    </Suspense>
+                  ) : (
+                    <div className="flex items-center gap-3 px-3 py-2.5 text-[12px] text-muted-foreground">
+                      No filters for this dataset yet.
+                      <button
+                        type="button"
+                        disabled={pending !== null}
+                        onClick={() => handleSend('Add filters for exploring this dataset.')}
+                        className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                      >
+                        Ask the agent for filters
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+            {ready && <ChartView spec={heldSpec ?? spec} rows={visibleRows} schema={dataset.schema} fit={fitChart} onScrollsChange={setChartScrolls} busy={pending?.auto ? pending.text : null} />}
             {showSpec && (
               <div id="spec-panel" className="flex-none">
                 <SpecPanel spec={spec} />

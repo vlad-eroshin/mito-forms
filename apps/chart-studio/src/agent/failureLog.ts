@@ -14,6 +14,10 @@ export type FailureKind =
   | 'repair_failed'
   /** The spec changed values the person set by hand without declaring them as overrides. */
   | 'undeclared_override'
+  /** `set_filters` messages failed validation and were sent back for repair. */
+  | 'filters_rejected'
+  /** The repaired filter messages failed too; no panel was shown. */
+  | 'filter_repair_failed'
   /** The request to the model did not produce an answer. */
   | 'request_failed';
 

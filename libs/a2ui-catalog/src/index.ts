@@ -4,6 +4,7 @@ import { CATALOG_OPTIONS, MITO_CATALOG_ID, MITO_FUNCTIONS } from './definition';
 import { createMitoComponents, type MitoComponentsOptions } from './components';
 
 export * from './definition';
+export { catalogPrompt, type CatalogDocument } from './prompt';
 export { SAMPLE_MESSAGES, SAMPLE_SURFACE_ID } from './sample';
 export { createMitoComponents, type MitoComponentsOptions } from './components';
 

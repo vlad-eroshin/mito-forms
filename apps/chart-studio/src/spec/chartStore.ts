@@ -1,3 +1,4 @@
+import type { FilterPanelState } from '../filters/filters';
 import type { Spec } from './spec';
 
 /** The chart as saved in the browser: the spec and who last set what. */
@@ -61,5 +62,36 @@ export function lastDatasetId<T extends string>(known: readonly T[]): T | null {
     return known.includes(saved as T) ? (saved as T) : null;
   } catch {
     return null;
+  }
+}
+
+const filtersKey = (datasetId: string) => `chart-studio:filters:${datasetId}`;
+
+/** The filter panel is kept per dataset too: the agent's messages and the values last set in it. */
+export function loadFilters(datasetId: string): FilterPanelState | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(filtersKey(datasetId)) ?? 'null') as FilterPanelState | null;
+    return saved && Array.isArray(saved.messages) && Array.isArray(saved.model?.filters) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveFilters(datasetId: string, panel: FilterPanelState | null): void {
+  try {
+    if (panel) localStorage.setItem(filtersKey(datasetId), JSON.stringify(panel));
+    else localStorage.removeItem(filtersKey(datasetId));
+  } catch {
+    // Without storage the filters simply do not survive a reload.
+  }
+}
+
+/**
+ * Forget everything kept for one dataset: its chart, its conversation, its filters and the note
+ * that the agent already suggested a starting chart. The next time it opens is a first time.
+ */
+export function forgetDataset(datasetId: string): void {
+  for (const kind of ['chart', 'suggested', 'filters', 'turns']) {
+    localStorage.removeItem(`chart-studio:${kind}:${datasetId}`);
   }
 }

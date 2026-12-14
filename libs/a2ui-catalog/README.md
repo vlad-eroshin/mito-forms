@@ -10,8 +10,8 @@ Status: alpha. The component names and properties may still change.
 
 | Kind | Components |
 | --- | --- |
-| Structure | `Form`, `FieldSet` (titled, collapsible, 1 to 3 columns), `When` (conditional fields), `Row`, `Note`, `Button` |
-| Inputs | `TextField`, `NumberField`, `Slider`, `Switch`, `Select` (options with icons), `Segmented`, `RadioList`, `CheckList`, `SwitchList` |
+| Structure | `Form` (stacked, or a sideways-scrolling strip), `FieldSet` (titled, collapsible, 1 to 3 columns), `When` (conditional fields), `Row`, `Note`, `Button` |
+| Inputs | `TextField`, `NumberField`, `Slider`, `RangeField`, `DateRangeField` (two ends, with a histogram to brush), `Switch`, `Select` (options with icons), `Segmented`, `RadioList`, `CheckList`, `MultiSelect` (a dropdown with a tick per choice), `SwitchList` |
 | Lists | `ListEditor` (rows the user adds and removes) |
 
 Functions for conditions and checks: `equals`, `isOneOf`, `includes`, `isEmpty`, `greaterThan`,
