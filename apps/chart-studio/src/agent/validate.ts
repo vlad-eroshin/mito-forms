@@ -27,9 +27,10 @@ export function normalizeSpec(candidate: unknown): Spec | null {
  *
  *   1. shape        an object, single view, with a mark, and no filter transforms
  *   2. fields       every encoded field is a real column (or made by a transform)
- *   3. schema       valid against the Vega-Lite JSON schema
- *   4. compile      Vega-Lite and Vega accept it
- *   5. marks        it draws at least one mark for this dataset
+ *   3. scales       no log scale over a column that holds zero or negative values
+ *   4. schema       valid against the Vega-Lite JSON schema
+ *   5. compile      Vega-Lite and Vega accept it
+ *   6. marks        it draws at least one mark for this dataset
  */
 export async function validateSpec(candidate: unknown, schema: ColumnSchema[], rows: Row[]): Promise<ValidationResult> {
   const spec = normalizeSpec(candidate);
@@ -40,6 +41,9 @@ export async function validateSpec(candidate: unknown, schema: ColumnSchema[], r
 
   const fields = checkFields(spec, schema);
   if (fields.length > 0) return { ok: false, errors: fields };
+
+  const scales = checkScales(spec, schema);
+  if (scales.length > 0) return { ok: false, errors: scales };
 
   const schemaErrors = await checkAgainstSchema(spec);
   if (schemaErrors.length > 0) return { ok: false, errors: schemaErrors };
@@ -67,6 +71,26 @@ function checkShape(spec: Spec): string[] {
   }
   if (Array.isArray(spec.transform) && spec.transform.some(t => t && typeof t === 'object' && 'filter' in t)) {
     errors.push('Filter transforms are not allowed; filtering is not available yet.');
+  }
+  return errors;
+}
+
+/**
+ * A log scale has no place for zero or a negative number. Vega still draws the marks, piled up at
+ * one edge of an axis with no ticks, so the chart passes every later check while showing nothing.
+ * Counts are left alone: a group that exists has at least one row.
+ */
+function checkScales(spec: Spec, schema: ColumnSchema[]): string[] {
+  const errors: string[] = [];
+  for (const [channel, def] of Object.entries(spec.encoding)) {
+    if (!def || Array.isArray(def) || def.scale?.type !== 'log' || def.aggregate === 'count') continue;
+    const column = schema.find(c => c.name === def.field);
+    if (column?.min === undefined || column.min > 0) continue;
+    errors.push(
+      `encoding.${channel} uses a log scale, but ${JSON.stringify(column.name)} goes down to ${column.min}, ` +
+        `and a log scale cannot place zero or negative values. Use scale.type "sqrt", which spreads a ` +
+        `long-tailed column and starts at zero, or leave the scale linear.`
+    );
   }
   return errors;
 }
