@@ -21,7 +21,7 @@ const SECTION =
 /** Names of the controls whose value the model set most recently. Supplied by the app. */
 export const ModelChangedContext = createContext<ReadonlySet<string>>(new Set());
 
-/** Takes a control the agent added out of the panel, by its spec path. Supplied by the app. */
+/** Takes a row out of the agent editor, by its control name. Supplied by the app. */
 export const RemoveControlContext = createContext<(path: string) => void>(() => {});
 
 /**
@@ -33,13 +33,13 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
   const byModel = useContext(ModelChangedContext).has(String(customProps?.control ?? ''));
   const layout = String(customProps?.layout ?? 'row');
   const removeControl = useContext(RemoveControlContext);
-  const removablePath = typeof customProps?.removablePath === 'string' ? customProps.removablePath : null;
-  const remove = removablePath && (
+  const removable = typeof customProps?.removable === 'string' ? customProps.removable : null;
+  const remove = removable && (
     <button
       type="button"
-      onClick={() => removeControl(removablePath)}
+      onClick={() => removeControl(removable)}
       aria-label={`Remove the ${label} control`}
-      title="Remove this control. The chart keeps its value."
+      title="Take this out of the agent editor. The chart keeps its value."
       className="flex-none cursor-pointer rounded px-1 text-[13px] leading-none text-faint hover:bg-muted hover:text-foreground"
     >
       ×

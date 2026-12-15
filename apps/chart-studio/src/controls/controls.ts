@@ -64,7 +64,7 @@ export const FIELDSETS: ControlFieldset[] = [
   { name: 'chart', title: 'Chart' },
   { name: 'shape', title: 'Data shaping' },
   // Controls the agent added for this dataset. Empty, and so not drawn, until it adds one.
-  { name: 'agent', title: 'Added by the agent' },
+  { name: 'agent', title: 'For this chart' },
   { name: 'mark', title: 'Mark', collapsed: true },
   { name: 'axes', title: 'Axes', collapsed: true },
   { name: 'tooltip', title: 'Tooltip', collapsed: true },

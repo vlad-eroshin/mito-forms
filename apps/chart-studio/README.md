@@ -33,7 +33,7 @@ The app runs on <http://localhost:5183>.
 echo 'CHART_STUDIO_MODEL=fake' > apps/chart-studio/.env.local
 ```
 
-A stand-in model that understands mark names (`bar`, `line`, `area`, `point`), `heatmap`, `control` (adds two controls to the panel), and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
+A stand-in model that understands mark names (`bar`, `line`, `area`, `point`), `heatmap`, `control` (fills the agent editor), and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
 
 ### With a real model
 
@@ -67,7 +67,7 @@ Switch the mark from bar to line and the panel reshapes itself. Nobody regenerat
 
 **The model owns the spec.** It decides what the chart should be. It never writes a predicate while you drag something.
 
-**The model can extend the panel.** The built-in controls cannot cover all of Vega-Lite. When you ask for something they lack, such as how bubble sizes grow or a legend's title, the model sets it in the spec and sends a control for it: a label, a spec path and an input type, as data. The app checks it and appends it to the declaration as one more field with a `dataPath`, in a section called "Added by the agent". From then on you adjust it yourself. See [Controls the agent adds](#controls-the-agent-adds).
+**The model authors a second, shorter editor.** The left column has two tabs. The *Full editor* is the declaration above: every option, always. The *Agent editor* starts empty and holds only what the model puts in it: the few controls that matter for the chart on screen, replaced as the chart changes, plus two or three charts worth looking at next. The model sends that panel as data; the app checks it and builds a second mito-forms declaration from it. See [The agent editor](#the-agent-editor).
 
 **The model designs the filters.** Which columns are worth filtering depends on the dataset, so here the split goes the other way: the model picks the filters and lays out the panel, and the app only draws it. See [Filters](#filters).
 
@@ -144,20 +144,29 @@ Rows are filtered in the browser before they reach the chart, so the spec stays 
 
 The catalog's sample surface, with every component, renders at `/?a2ui`.
 
-## Controls the agent adds
+## The agent editor
 
-`set_chart` takes an optional `controls` list. Each entry is plain data:
+`set_chart` takes two optional lists, `panel` and `suggestions`. Both are plain data:
 
 ```json
-{ "label": "Largest bubble", "path": "encoding.size.scale.rangeMax", "type": "slider", "min": 50, "max": 3000, "step": 50 }
+{
+  "panel": [
+    { "use": "sizeField" },
+    { "use": "opacity" },
+    { "label": "Largest bubble", "path": "encoding.size.scale.rangeMax", "type": "slider", "min": 50, "max": 3000, "step": 50 }
+  ],
+  "suggestions": [{ "label": "Weight by origin", "prompt": "Show average weight by origin as bars" }]
+}
 ```
 
-- **Types:** `slider`, `number`, `switch`, `select` (with `options`) and `text`. Each edits one number, string or boolean at one dotted path under `mark`, `encoding` or `config`.
-- **Checks:** a control is turned down when its path is malformed, when the panel already has a control for that path, or when it targets what a chart is made of (the mark type, a channel's field, type, aggregate, bin or time unit). The turn says which were added and which were not, and why.
-- **Conditions come from the path, not the model:** a control under `encoding.<channel>` shows only while that channel is in use.
-- **They are yours afterwards:** they carry the "set by model" dot until you change them, are kept per dataset across reloads, and each has a × that removes the control while the chart keeps its value. At most 12 at a time.
+- **The panel is the whole editor.** Each `set_chart` that carries one replaces what was there, so the editor follows the chart: rows come and go with the context. A turn without one leaves the editor as it is.
+- **Two kinds of row.** `{"use": name}` borrows a control from the full editor by name, with its logic and its conditions. A described row covers what the full editor lacks: a label, a dotted path under `mark`, `encoding` or `config`, and an input type (`slider`, `number`, `switch`, `select` with `options`, `text`). It becomes a field with a `dataPath`.
+- **Checks.** An unknown `use` name, a malformed path or a described row aimed at chart structure (a channel's field, type, aggregate, bin or time unit) is left out, and the turn says why. A described row over a path the full editor already handles is swapped for that control. At most 12 rows.
+- **Conditions come from the app, not the model.** A borrowed control keeps its own condition; a described one under `encoding.<channel>` shows only while that channel is in use.
+- **Suggestions** are buttons under the rows. Pressing one sends its prompt as your next request.
+- **They are yours afterwards.** Rows carry the "set by model" dot until you change them, each has a × that takes it out while the chart keeps its value, and the editor is kept per dataset across reloads.
 
-The offline stand-in adds two when you type `control`.
+The offline stand-in fills the editor when you type `control`.
 
 ## The agent contract
 

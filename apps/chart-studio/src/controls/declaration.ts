@@ -1,7 +1,6 @@
 import type { EditorMetadata, FieldSetMetadata, InputOption, ParamsMap, ReducersMap } from '@mito-forms/core';
 import type { Spec } from '../spec/spec';
 import { differs, FIELDSETS, type Control } from './controls';
-import { EXTRA_FIELDSET } from './extraControls';
 
 export const CHART_FORM_ID = 'chartControls';
 
@@ -24,7 +23,7 @@ const asExpression = (condition: string) => `!{${condition}}`;
  * and write, so they need no code here. Only the controls with real logic get a `value` function
  * and a share of the fieldset's reducer.
  */
-export function buildDeclaration(controls: Control[]): EditorMetadata<Spec> {
+export function buildDeclaration(controls: Control[], options: { removable?: boolean } = {}): EditorMetadata<Spec> {
   const reducers: ReducersMap<Spec>[string] = {};
 
   const used = FIELDSETS.filter(({ name }) => controls.some(c => c.fieldset === name));
@@ -60,8 +59,8 @@ export function buildDeclaration(controls: Control[]): EditorMetadata<Spec> {
         customProps: {
           control: control.name,
           layout: layoutOf(control),
-          // An added control can be taken out of the panel again; the decorator draws the ×.
-          ...(control.fieldset === EXTRA_FIELDSET ? { removablePath: control.path({} as Spec) } : {}),
+          // A row of the agent editor can be taken out again; the decorator draws the ×.
+          ...(options.removable ? { removable: control.name } : {}),
         },
         ...(control.declared ? {} : { value: (spec: ParamsMap) => control.read(spec as Spec) }),
         render: control.render ? asExpression(control.render) : undefined,

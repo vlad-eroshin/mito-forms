@@ -98,11 +98,12 @@ async function callModel(client: Anthropic, model: string, body: AgentRequest): 
     if (block.type === 'text') text += block.text;
     // Only the first call counts: the chart has one spec.
     if (block.type === 'tool_use' && block.name === SET_CHART_TOOL.name && !setChart) {
-      const input = block.input as { spec?: unknown; summary?: unknown; overrides?: unknown; controls?: unknown };
+      const input = block.input as { spec?: unknown; summary?: unknown; overrides?: unknown; panel?: unknown; suggestions?: unknown };
       setChart = {
         spec: input.spec,
         overrides: readOverrides(input.overrides),
-        ...(Array.isArray(input.controls) ? { controls: input.controls } : {}),
+        ...(Array.isArray(input.panel) ? { panel: input.panel } : {}),
+        ...(Array.isArray(input.suggestions) ? { suggestions: input.suggestions } : {}),
       };
       if (typeof input.summary === 'string') summary = input.summary;
     }

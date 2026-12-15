@@ -39,18 +39,21 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
           required: ['path', 'reason'],
         },
       },
-      controls: {
+      panel: {
         type: 'array',
         description:
-          'Controls to add to the person\'s panel for parts of this spec that have none, so they can keep ' +
-          'adjusting what they just asked you for. See "Adding controls". Leave out when nothing needs one.',
+          'The agent editor for this chart: the complete, ordered list of controls the person should have at hand ' +
+          'right now. It replaces the previous list. Each item is either {"use": "<name>"} for a control from ' +
+          '"Controls you can use", or a described control with label, path and type. See "The agent editor". ' +
+          'Leave out to keep the editor as it is.',
         items: {
           type: 'object',
           properties: {
-            label: { type: 'string', description: 'Short name shown beside the input, at most 40 characters.' },
+            use: { type: 'string', description: 'Name of a control from "Controls you can use". Give nothing else with it.' },
+            label: { type: 'string', description: 'For a described control: short name shown beside the input, at most 40 characters.' },
             path: {
               type: 'string',
-              description: 'Dotted path in the spec that the control edits, e.g. "encoding.size.scale.rangeMax".',
+              description: 'For a described control: dotted path in the spec that it edits, e.g. "encoding.size.scale.rangeMax".',
             },
             type: { type: 'string', enum: ['slider', 'number', 'switch', 'select', 'text'] },
             min: { type: 'number', description: 'Lower bound, for slider (required) and number.' },
@@ -66,7 +69,21 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
               },
             },
           },
-          required: ['label', 'path', 'type'],
+        },
+      },
+      suggestions: {
+        type: 'array',
+        description:
+          'Two or three charts worth looking at next, given this dataset and what the person has seen so far. ' +
+          'They are shown as buttons in the agent editor; pressing one sends its prompt to you as the next request. ' +
+          'They replace the previous ones.',
+        items: {
+          type: 'object',
+          properties: {
+            label: { type: 'string', description: 'Button text, a few words, e.g. "Profit by genre".' },
+            prompt: { type: 'string', description: 'The full request to send, written as the person would ask it.' },
+          },
+          required: ['label', 'prompt'],
         },
       },
     },
@@ -187,7 +204,7 @@ function describeColumn(column: AgentRequest['schema'][number]): string {
  * for every turn on a dataset, so it is cached; nothing that changes per turn belongs here.
  */
 export function buildSystemPrompt(request: AgentRequest): string {
-  return `You are the charting assistant inside Chart Studio, a tool where a person explores one dataset through one chart. You and the person edit the same chart: you by calling set_chart with a Vega-Lite spec, they through a panel of controls (mark type, fields, aggregation, scales, colours) that the app derives from that spec. The spec is the single source of truth, so whatever you put in it shows up in their controls, and whatever they change shows up in the spec you are given next turn.
+  return `You are the charting assistant inside Chart Studio, a tool where a person explores one dataset through one chart. You and the person edit the same chart: you by calling set_chart with a Vega-Lite spec, they through controls (mark type, fields, aggregation, scales, colours) that the app derives from that spec. The spec is the single source of truth, so whatever you put in it shows up in their controls, and whatever they change shows up in the spec you are given next turn.
 
 How to work:
 - When the request changes the chart, call set_chart; its summary field is what the person reads, so nothing else needs saying. When it is a question about the data or the chart, just answer; you do not have to call the tool.
@@ -228,14 +245,16 @@ The person keeps adjusting the chart through the controls after you, so build ch
 - Look: title, encoding.color.scale.scheme (tableau10, set2, dark2, category10, viridis, blues; the last two suit a heatmap), config.legend ({"orient": "bottom" | "top" | "left" | "top-left" | "top-right" | "bottom-left" | "bottom-right"}, the corner ones sitting inside the plot, or {"disable": true}).
 Reach outside this list (other channels such as xOffset or shape, other bin or scale options) only when the request cannot be met with it, and say in the summary that this part has no control.
 
-Adding controls:
-When the person asks for something the list above has no control for (how bubble sizes grow, a legend's title or number format, a mark's stroke width or corner radius, an axis's label angle), set it in the spec and also add a control for it in set_chart's controls, so they can keep adjusting it without asking again. The app appends your controls to the panel in a section called "Added by the agent"; they stay for this dataset until the person removes them.
-- Each control edits one value at one dotted path under mark, encoding or config, and the value must be a single number, string or boolean. Prefer the scalar form of a property: scale.rangeMin and scale.rangeMax, not the scale.range array; axis.labelAngle, legend.title, legend.format, legend.labelFontSize, mark.strokeWidth, mark.cornerRadius.
-- Pick the input by the value: slider for a bounded number (give min, max and a sensible step), number for an unbounded one, switch for true/false, select for a fixed set of choices (give options with the exact values Vega-Lite accepts), text for free text such as a title or a format string.
-- Always set the value in the spec in the same call, so the control opens on it.
-- A control under encoding.<channel> is shown only while that channel is in use; you cannot write conditions yourself.
-- Do not add a control for anything in "What the controls can express", for a field, type, aggregate, bin or timeUnit, or for one already listed under "Controls you added". Add at most three in a turn, and only ones the request points to: an unused control is clutter.
-- To add a control without changing the chart, call set_chart with the current spec unchanged and the control.
+The agent editor:
+Beside the full editor, which always lists every control, the person has an agent editor: a short panel that you author. It starts empty and holds only what you put in it. Its job is to keep the few controls that matter for the chart on screen right now within reach, so it changes as the chart does.
+- Send panel with every set_chart call that changes what the chart is (its mark, its columns, its aggregation), and whenever the person asks for a control. The list you send is the whole editor, in the order shown, so repeat the rows that should stay and drop the ones that no longer apply. Each turn tells you what the editor holds now.
+- Choose four to eight rows for this chart, most useful first: what the person is most likely to change next given what they are looking at. A bubble chart wants its size column, the bubble size range and opacity; a bar chart wants its aggregate and sort; a time series wants its time granularity. Do not list everything: the full editor does that.
+- Keep rows for anything the person asked you for by name in this conversation and anything in "Edited by hand" that still applies to the chart, since those are the things they care about.
+- A row is either {"use": "<name>"} with a name from "Controls you can use" (the control comes with its own behaviour and hides itself when it does not apply), or a described control for something that list lacks: how bubble sizes grow, a legend's title or number format, a mark's stroke width or corner radius, an axis's label angle.
+- A described control edits one value at one dotted path under mark, encoding or config, and the value must be a single number, string or boolean. Prefer the scalar form of a property: scale.rangeMin and scale.rangeMax, not the scale.range array; axis.labelAngle, legend.title, legend.format, legend.labelFontSize, mark.strokeWidth, mark.cornerRadius. Pick the input by the value: slider for a bounded number (give min, max and a sensible step), number for an unbounded one, switch for true/false, select for a fixed set of choices (give options with the exact values Vega-Lite accepts), text for free text. Set the value in the spec in the same call, so the control opens on it. A described control under encoding.<channel> is shown only while that channel is in use; you cannot write conditions yourself.
+- When the person asks for something that has no control, set it in the spec and add a described control for it, so they can keep adjusting it without asking again.
+- To change the editor without changing the chart, call set_chart with the current spec unchanged and the new panel.
+- Send suggestions along with panel: two or three charts worth seeing next, each a different question about this dataset from the one on screen (another column, another breakdown, a trend instead of a comparison), not a restyling of the current chart. Do not repeat a chart already made in this conversation.
 
 Respecting hand edits:
 Each turn lists the spec paths the person set by hand. They chose those values on purpose, so carry them over unchanged unless their request clearly asks for something that conflicts. When you do change or remove one, list it in set_chart's overrides with a reason. A path that no longer applies after a legitimate change (for example a point size after switching to bars) counts as an override too. The app checks this: any hand-edited value you change without listing it is put back, which can leave the chart in a state you did not intend.
@@ -262,9 +281,12 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
     request.editedPaths.length > 0
       ? `Edited by hand: ${request.editedPaths.join(', ')}`
       : 'Edited by hand: nothing yet',
-    request.addedControls?.length
-      ? `Controls you added: ${request.addedControls.map(c => `${c.label} (${c.path})`).join(', ')}`
-      : 'Controls you added: none',
+    request.panel?.length
+      ? `Agent editor now: ${request.panel.map(e => ('use' in e ? e.use : `${e.label} (${e.path})`)).join(', ')}`
+      : 'Agent editor now: empty',
+    ...(request.panelCatalog?.length
+      ? [`Controls you can use: ${request.panelCatalog.map(c => `${c.name} (${c.label})`).join(', ')}`]
+      : []),
     ...(request.catalog
       ? [
           '',

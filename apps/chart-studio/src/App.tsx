@@ -16,7 +16,15 @@ import {
 } from './controls/controls';
 import { buildDeclaration } from './controls/declaration';
 import { ModelChangedContext, RemoveControlContext, studioRegistry } from './controls/registry';
-import { buildExtraControls, mergeExtraControls, type ExtraControl } from './controls/extraControls';
+import {
+  buildPanelControls,
+  checkSuggestions,
+  entryLabel,
+  entryName,
+  isUse,
+  resolvePanel,
+  type AgentEditorState,
+} from './controls/extraControls';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
 import {
   addFilter,
@@ -29,7 +37,7 @@ import {
 } from './filters/filterMessages';
 import { rendererCatalog } from './a2ui/catalogInfo';
 import { applyFilters, filterHistograms, listCategories, openUp, type FilterModel, type FilterPanelState } from './filters/filters';
-import { forgetDataset, lastDatasetId, loadChart, loadExtraControls, loadFilters, saveExtraControls, markSuggested, saveChart, saveFilters, wasSuggested } from './spec/chartStore';
+import { forgetDataset, lastDatasetId, loadChart, loadAgentEditor, loadFilters, saveAgentEditor, markSuggested, saveChart, saveFilters, wasSuggested } from './spec/chartStore';
 import type { Spec } from './spec/spec';
 import { withHeatmapShape } from './spec/heatmap';
 
@@ -98,6 +106,7 @@ const initialState = (): StudioState => openDataset(lastDatasetId(DATASETS.map(d
 
 const AUTO_ARRANGE_KEY = 'chart-studio:auto-arrange';
 const FILTERS_OPEN_KEY = 'chart-studio:filters-open';
+const EDITOR_TAB_KEY = 'chart-studio:editor-tab';
 
 // The A2UI renderer is loaded only when the agent has sent a panel to draw.
 const FilterPanel = lazy(() => import('./a2ui/FilterPanel'));
@@ -132,25 +141,43 @@ export function App() {
   // The chart is saved with every change, next to this dataset's conversation.
   useEffect(() => saveChart(datasetId, { spec, editedPaths, modelPaths }), [datasetId, spec, editedPaths, modelPaths]);
 
-  // Controls the agent added for this dataset, as data. They join the built-in ones in the declaration.
-  const [extraControls, setExtraControls] = useState<ExtraControl[]>(() => loadExtraControls(datasetId));
-  const extraControlsRef = useRef(extraControls);
-  extraControlsRef.current = extraControls;
-  const commitExtraControls = useCallback(
-    (next: ExtraControl[]) => {
-      extraControlsRef.current = next;
-      setExtraControls(next);
-      saveExtraControls(datasetId, next);
+  // The agent editor for this dataset, as data: the rows the model chose and the charts it suggests next.
+  const [agentEditor, setAgentEditor] = useState<AgentEditorState>(() => loadAgentEditor(datasetId));
+  const agentEditorRef = useRef(agentEditor);
+  agentEditorRef.current = agentEditor;
+  const commitAgentEditor = useCallback(
+    (next: AgentEditorState) => {
+      agentEditorRef.current = next;
+      setAgentEditor(next);
+      saveAgentEditor(datasetId, next);
     },
     [datasetId]
   );
-  const removeExtraControl = useCallback(
-    (path: string) => commitExtraControls(extraControlsRef.current.filter(c => c.path !== path)),
-    [commitExtraControls]
+  const removeAgentRow = useCallback(
+    (name: string) =>
+      commitAgentEditor({
+        ...agentEditorRef.current,
+        entries: agentEditorRef.current.entries.filter(e => entryName(e) !== name),
+      }),
+    [commitAgentEditor]
   );
+  // Which editor is showing on the left: the model's short one, or the full list.
+  const [editorTab, setEditorTab] = useState<'agent' | 'full'>(() =>
+    localStorage.getItem(EDITOR_TAB_KEY) === 'full' ? 'full' : 'agent'
+  );
+  const chooseEditorTab = (tab: 'agent' | 'full') => {
+    setEditorTab(tab);
+    localStorage.setItem(EDITOR_TAB_KEY, tab);
+  };
   const builtIn = useMemo(() => (dataset ? buildControls(dataset.schema) : []), [dataset]);
-  const controls = useMemo(() => [...builtIn, ...buildExtraControls(extraControls)], [builtIn, extraControls]);
-  const declaration = useMemo(() => buildDeclaration(controls), [controls]);
+  const agentControls = useMemo(() => buildPanelControls(agentEditor.entries, builtIn), [agentEditor.entries, builtIn]);
+  // Every control on either tab, each once: what the hand-edit and "set by model" bookkeeping reads.
+  const controls = useMemo(
+    () => [...builtIn, ...agentControls.filter(c => !builtIn.some(b => b.name === c.name))],
+    [agentControls, builtIn]
+  );
+  const declaration = useMemo(() => buildDeclaration(builtIn), [builtIn]);
+  const agentDeclaration = useMemo(() => buildDeclaration(agentControls, { removable: true }), [agentControls]);
   // The column schema, the same one the model is shown, feeds the column dropdowns.
   const dataSources = useMemo<{ [id: string]: DataSourceState }>(
     () => ({
@@ -253,7 +280,7 @@ export function App() {
   useEffect(() => {
     setTurns(loadTurns(datasetId));
     setFilterPanel(loadFilters(datasetId));
-    setExtraControls(loadExtraControls(datasetId));
+    setAgentEditor(loadAgentEditor(datasetId));
     setPending(null);
     setUndo(null);
     setHeldSpec(null);
@@ -306,7 +333,8 @@ export function App() {
             trigger,
             filters: filterPanelRef.current?.model,
             filterOrigins: filterPanelRef.current?.origins,
-            addedControls: extraControlsRef.current.map(({ label, path }) => ({ label, path })),
+            panel: agentEditorRef.current.entries.map(e => (isUse(e) ? e : { label: e.label, path: e.path })),
+            panelCatalog: builtIn.map(c => ({ name: c.name, label: String(c.field.label ?? c.name) })),
             latest: () => stateRef.current,
           },
           controller.signal
@@ -318,16 +346,25 @@ export function App() {
         if (trigger?.type === 'suggest' && !quiet) markSuggested(datasetId);
         if (result.spec) {
           const before = stateRef.current;
-          // Controls the model asked for are checked against what the panel already has, then added.
-          const merged = mergeExtraControls(
-            extraControlsRef.current,
-            result.proposedControls,
-            builtIn.map(c => c.path(result.spec!))
-          );
-          if (merged.added.length > 0) commitExtraControls(merged.controls);
-          if (merged.added.length > 0) result.turn.controlsAdded = merged.added;
-          if (merged.rejected.length > 0) result.turn.controlsRejected = merged.rejected;
-          const all = [...builtIn, ...buildExtraControls(merged.controls)];
+          // A panel the model sent replaces the agent editor, once each row has been checked.
+          let entries = agentEditorRef.current.entries;
+          if (result.proposedPanel) {
+            const had = entries.map(entryName);
+            const resolved = resolvePanel(result.proposedPanel, builtIn, result.spec);
+            entries = resolved.entries;
+            const added = entries.filter(e => !had.includes(entryName(e))).map(e => entryLabel(e, builtIn));
+            if (added.length > 0) result.turn.controlsAdded = added;
+            if (resolved.rejected.length > 0) result.turn.controlsRejected = resolved.rejected;
+          }
+          if (result.proposedPanel || result.proposedSuggestions) {
+            commitAgentEditor({
+              entries,
+              suggestions: result.proposedSuggestions
+                ? checkSuggestions(result.proposedSuggestions)
+                : agentEditorRef.current.suggestions,
+            });
+          }
+          const all = [...builtIn, ...buildPanelControls(entries.filter(e => !isUse(e)), builtIn)];
           dispatch({
             type: 'modelEdit',
             spec: result.spec,
@@ -352,7 +389,7 @@ export function App() {
         // Aborted: replaced by a newer turn, or the dataset changed. Whoever aborted owns the panel now.
       }
     },
-    [builtIn, commitExtraControls, commitFilters, commitTurns, dataset, datasetId, info.file]
+    [builtIn, commitAgentEditor, commitFilters, commitTurns, dataset, datasetId, info.file]
   );
 
   const handleEdit = useCallback(
@@ -465,28 +502,116 @@ export function App() {
 
         <div className="flex min-h-0 flex-1">
           <aside className="flex w-[280px] flex-none flex-col border-r border-border bg-card">
-            <PanelHeader icon="controls" title="Chart controls" />
-            {/* `relative` keeps the selects' hidden native inputs inside this scroll area. */}
-            <div className="relative min-h-0 flex-1 overflow-y-auto">
-            <div className="studio-controls px-3 pb-3">
-            {ready && (
-              <ModelChangedContext.Provider value={modelChanged}>
-                <RemoveControlContext.Provider value={removeExtraControl}>
-                <FormEditor<Spec>
-                  // The declaration is read once per mount, so a changed set of controls is a new editor.
-                  key={`${datasetId}:${extraControls.map(c => c.path).join()}`}
-                  editorMetadata={declaration}
-                  initialData={spec}
-                  data={spec}
-                  onChange={handleEdit}
-                  dataSourceStates={dataSources}
-                  componentRegistry={studioRegistry}
-                  contextParams={spec as ParamsMap}
-                />
-                </RemoveControlContext.Provider>
-              </ModelChangedContext.Provider>
-            )}
+            <PanelHeader icon="controls" title="Chart editor" />
+            <div role="tablist" aria-label="Chart editor" className="flex flex-none border-b border-border text-[12px]">
+              {(
+                [
+                  ['agent', 'Agent editor', 'A short editor the agent builds for the chart you are looking at'],
+                  ['full', 'Full editor', 'Every chart option'],
+                ] as const
+              ).map(([tab, label, title]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  id={`editor-tab-${tab}`}
+                  aria-selected={editorTab === tab}
+                  aria-controls="editor-panel"
+                  title={title}
+                  onClick={() => chooseEditorTab(tab)}
+                  className={`flex-1 cursor-pointer border-b-2 px-2 py-2 font-medium outline-none focus-visible:bg-muted ${
+                    editorTab === tab
+                      ? 'border-[var(--primary)] text-foreground'
+                      : 'border-transparent text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {label}
+                  {tab === 'agent' && agentControls.length > 0 && (
+                    <span className="ml-1.5 font-mono text-[10.5px] text-faint">{agentControls.length}</span>
+                  )}
+                </button>
+              ))}
             </div>
+            {/* `relative` keeps the selects' hidden native inputs inside this scroll area. */}
+            <div
+              id="editor-panel"
+              role="tabpanel"
+              aria-labelledby={`editor-tab-${editorTab}`}
+              className="relative min-h-0 flex-1 overflow-y-auto"
+            >
+              {ready && (
+                <ModelChangedContext.Provider value={modelChanged}>
+                  <RemoveControlContext.Provider value={removeAgentRow}>
+                    {editorTab === 'full' ? (
+                      <div className="studio-controls px-3 pb-3">
+                        <FormEditor<Spec>
+                          key={`full:${datasetId}`}
+                          editorMetadata={declaration}
+                          initialData={spec}
+                          data={spec}
+                          onChange={handleEdit}
+                          dataSourceStates={dataSources}
+                          componentRegistry={studioRegistry}
+                          contextParams={spec as ParamsMap}
+                        />
+                      </div>
+                    ) : (
+                      <div data-testid="agent-editor">
+                        {agentControls.length > 0 ? (
+                          <div className="studio-controls px-3 pb-1">
+                            <FormEditor<Spec>
+                              // The declaration is read once per mount, so a changed set of rows is a new editor.
+                              key={`agent:${datasetId}:${agentControls.map(c => c.name).join()}`}
+                              editorMetadata={agentDeclaration}
+                              initialData={spec}
+                              data={spec}
+                              onChange={handleEdit}
+                              dataSourceStates={dataSources}
+                              componentRegistry={studioRegistry}
+                              contextParams={spec as ParamsMap}
+                            />
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-start gap-2.5 px-4 py-4 text-[12px] leading-relaxed text-muted-foreground">
+                            <div>
+                              This editor starts empty. The agent fills it with the few controls that matter for the
+                              chart you are looking at, and reshapes it as the chart changes.
+                            </div>
+                            <button
+                              type="button"
+                              disabled={pending !== null}
+                              onClick={() => handleSend('Set up the agent editor with the controls that matter for this chart.')}
+                              className="cursor-pointer rounded-md border border-border px-2 py-1 text-[11px] hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                            >
+                              Ask the agent to set it up
+                            </button>
+                          </div>
+                        )}
+                        {agentEditor.suggestions.length > 0 && (
+                          <div className="flex flex-col gap-1.5 border-t border-border px-3 py-3" data-testid="suggestions">
+                            <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-strong">
+                              Look at next
+                            </div>
+                            {agentEditor.suggestions.map(suggestion => (
+                              <button
+                                key={suggestion.label}
+                                type="button"
+                                disabled={pending !== null}
+                                title={suggestion.prompt}
+                                onClick={() => handleSend(suggestion.prompt)}
+                                className="cursor-pointer rounded-md border border-border px-2 py-1.5 text-left text-[12px] text-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                              >
+                                {suggestion.label}
+                                <span aria-hidden="true" className="float-right text-faint">→</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </RemoveControlContext.Provider>
+                </ModelChangedContext.Provider>
+              )}
             </div>
           </aside>
 

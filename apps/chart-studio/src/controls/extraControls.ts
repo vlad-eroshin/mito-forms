@@ -3,7 +3,7 @@ import type { Spec } from '../spec/spec';
 import type { Control } from './controls';
 
 /**
- * A control the agent added to the panel: plain data, kept per dataset. It names a place in the
+ * A control the agent described for its editor: plain data, kept per dataset. It names a place in the
  * spec and the input to edit it with, and nothing else. The app turns it into a mito-forms field
  * with a `dataPath`, so it reads and writes the spec exactly as the built-in declared controls do.
  */
@@ -38,7 +38,9 @@ export function checkExtraControl(candidate: unknown, builtInPaths: string[]): E
   if (typeof c.path !== 'string' || !PATH.test(c.path)) {
     return `${name}: the path must be a dotted path under mark, encoding or config.`;
   }
-  if (STRUCTURAL.test(c.path) || builtInPaths.includes(c.path)) return `${name}: the panel already has a control for ${c.path}.`;
+  if (STRUCTURAL.test(c.path) || builtInPaths.includes(c.path)) {
+    return `${name}: ${c.path} belongs to one of the full editor's controls; refer to that control with "use".`;
+  }
   if (typeof c.type !== 'string' || !TYPES.includes(c.type)) return `${name}: the type must be one of ${TYPES.join(', ')}.`;
   const control: ExtraControl = { label, path: c.path, type: c.type as ExtraControl['type'] };
   if (control.type === 'slider') {
@@ -64,33 +66,76 @@ export function checkExtraControl(candidate: unknown, builtInPaths: string[]): E
 }
 
 /**
- * Add the controls a turn proposed to the ones already in the panel. A proposal for a path that
- * already has an added control replaces it; anything that fails the check is left out and named.
+ * One row of the agent editor. The model either points at a control the full editor already has
+ * (`use`, by name, which brings that control's own logic and conditions with it) or describes a
+ * new one over a spec path.
  */
-export function mergeExtraControls(
-  current: ExtraControl[],
+export type PanelEntry = { use: string } | ExtraControl;
+/** A chart worth looking at next: a short label and the request that makes it. */
+export type Suggestion = { label: string; prompt: string };
+/** Everything the agent editor shows, kept per dataset. */
+export type AgentEditorState = { entries: PanelEntry[]; suggestions: Suggestion[] };
+export const EMPTY_AGENT_EDITOR: AgentEditorState = { entries: [], suggestions: [] };
+
+export const isUse = (entry: PanelEntry): entry is { use: string } => 'use' in entry;
+export const entryName = (entry: PanelEntry) => (isUse(entry) ? entry.use : extraControlName(entry.path));
+export const entryLabel = (entry: PanelEntry, builtIn: Control[]) =>
+  isUse(entry) ? String(builtIn.find(c => c.name === entry.use)?.field.label ?? entry.use) : entry.label;
+
+/**
+ * Check the panel a turn proposed. The model sends the whole panel each time, so the result
+ * replaces what was there. Anything that fails a check is left out and named.
+ */
+export function resolvePanel(
   proposed: unknown,
-  builtInPaths: string[]
-): { controls: ExtraControl[]; added: string[]; rejected: string[] } {
-  const controls = [...current];
-  const added: string[] = [];
+  builtIn: Control[],
+  spec: Spec
+): { entries: PanelEntry[]; rejected: string[] } {
+  const entries: PanelEntry[] = [];
   const rejected: string[] = [];
+  const add = (entry: PanelEntry, label: string) => {
+    if (entries.some(e => entryName(e) === entryName(entry))) return;
+    if (entries.length >= MAX_EXTRA_CONTROLS) rejected.push(`${label}: the agent editor holds at most ${MAX_EXTRA_CONTROLS} controls.`);
+    else entries.push(entry);
+  };
   for (const candidate of Array.isArray(proposed) ? proposed : []) {
-    const checked = checkExtraControl(candidate, builtInPaths);
-    if (typeof checked === 'string') {
-      rejected.push(checked);
+    const c = (candidate ?? {}) as Record<string, unknown>;
+    if (typeof c.use === 'string') {
+      if (builtIn.some(b => b.name === c.use)) add({ use: c.use }, c.use);
+      else rejected.push(`${c.use}: the full editor has no control by that name.`);
       continue;
     }
-    const at = controls.findIndex(c => c.path === checked.path);
-    if (at >= 0) controls[at] = checked;
-    else if (controls.length < MAX_EXTRA_CONTROLS) controls.push(checked);
-    else {
-      rejected.push(`${checked.label}: the panel holds at most ${MAX_EXTRA_CONTROLS} added controls.`);
+    // A described control over a path the full editor already handles becomes that control.
+    const same = builtIn.find(b => b.path(spec) === c.path);
+    if (same) {
+      add({ use: same.name }, same.name);
       continue;
     }
-    added.push(checked.label);
+    const checked = checkExtraControl(candidate, []);
+    if (typeof checked === 'string') rejected.push(checked);
+    else add(checked, checked.label);
   }
-  return { controls, added, rejected };
+  return { entries, rejected };
+}
+
+/** Up to three suggestions, each with a label and a request. Anything else is dropped. */
+export function checkSuggestions(proposed: unknown): Suggestion[] {
+  return (Array.isArray(proposed) ? proposed : [])
+    .flatMap(s =>
+      s && typeof s.label === 'string' && typeof s.prompt === 'string' && s.label.trim() && s.prompt.trim()
+        ? [{ label: s.label.trim().slice(0, 60), prompt: s.prompt.trim().slice(0, 300) }]
+        : []
+    )
+    .slice(0, 3);
+}
+
+/** The agent editor's rows as controls, in the model's order, all in one section. */
+export function buildPanelControls(entries: PanelEntry[], builtIn: Control[]): Control[] {
+  return entries.flatMap(entry => {
+    if (!isUse(entry)) return buildExtraControls([entry]);
+    const control = builtIn.find(c => c.name === entry.use);
+    return control ? [{ ...control, fieldset: EXTRA_FIELDSET }] : [];
+  });
 }
 
 export const extraControlName = (path: string) => `extra:${path}`;

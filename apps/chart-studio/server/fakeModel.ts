@@ -8,7 +8,7 @@ import { toHeatmap } from '../src/spec/heatmap.js';
  * It understands a handful of phrases and nothing else:
  *   "bar" / "line" / "area" / "point"  switch the mark
  *   "heatmap"                           lays the chart out as a heatmap
- *   "control"                           adds a stroke width slider and a legend title box to the panel
+ *   "control"                           fills the agent editor with five controls and two suggestions
  *   "broken"                            sends a spec with an unknown field, then repairs it
  *   "hopeless"                          sends a broken spec even on the retry
  *   "filter"                            shows a filter panel for the first number and category columns
@@ -39,15 +39,23 @@ export function fakeModel(request: AgentRequest): AgentResponse {
     const spec = { ...request.spec, mark: { ...request.spec.mark, strokeWidth: 2 } };
     return {
       ...base,
-      text: 'Added controls for the stroke width and the legend title.',
+      text: 'Set up the agent editor for this chart.',
       setChart: {
         spec,
         overrides: [],
-        controls: [
+        panel: [
+          { use: 'markType' },
+          { use: 'yField' },
+          // Described over a path the full editor handles: the app turns it into that control.
+          { label: 'Opacity', path: 'mark.opacity', type: 'slider', min: 0, max: 1, step: 0.05 },
           { label: 'Stroke width', path: 'mark.strokeWidth', type: 'slider', min: 0, max: 8, step: 0.5 },
           { label: 'Legend title', path: 'encoding.color.legend.title', type: 'text' },
-          // Turned down by the app: the panel has its own control for the mark.
-          { label: 'Mark', path: 'mark.type', type: 'text' },
+          // Turned down by the app: no such control.
+          { use: 'nonsense' },
+        ],
+        suggestions: [
+          { label: 'As bars', prompt: 'Make it a bar chart' },
+          { label: 'As a heatmap', prompt: 'Show it as a heatmap' },
         ],
       },
     };

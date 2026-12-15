@@ -1,5 +1,5 @@
 import type { FilterPanelState } from '../filters/filters';
-import type { ExtraControl } from '../controls/extraControls';
+import { EMPTY_AGENT_EDITOR, type AgentEditorState } from '../controls/extraControls';
 import type { Spec } from './spec';
 
 /** The chart as saved in the browser: the spec and who last set what. */
@@ -89,27 +89,31 @@ export function saveFilters(datasetId: string, panel: FilterPanelState | null): 
 
 const controlsKey = (datasetId: string) => `chart-studio:controls:${datasetId}`;
 
-/** Controls the agent added to the panel are kept per dataset, with the chart they were added for. */
-export function loadExtraControls(datasetId: string): ExtraControl[] {
+/** The agent editor (its rows and its suggestions) is kept per dataset, with the chart it was made for. */
+export function loadAgentEditor(datasetId: string): AgentEditorState {
   try {
-    const saved = JSON.parse(localStorage.getItem(controlsKey(datasetId)) ?? '[]') as ExtraControl[];
-    return Array.isArray(saved) ? saved.filter(c => c && typeof c.path === 'string' && typeof c.label === 'string') : [];
+    const saved = JSON.parse(localStorage.getItem(controlsKey(datasetId)) ?? 'null') as Partial<AgentEditorState> | null;
+    if (!saved || !Array.isArray(saved.entries)) return EMPTY_AGENT_EDITOR;
+    return {
+      entries: saved.entries.filter(e => e && (typeof (e as { use?: unknown }).use === 'string' || typeof (e as { path?: unknown }).path === 'string')),
+      suggestions: Array.isArray(saved.suggestions) ? saved.suggestions : [],
+    };
   } catch {
-    return [];
+    return EMPTY_AGENT_EDITOR;
   }
 }
 
-export function saveExtraControls(datasetId: string, controls: ExtraControl[]): void {
+export function saveAgentEditor(datasetId: string, editor: AgentEditorState): void {
   try {
-    if (controls.length > 0) localStorage.setItem(controlsKey(datasetId), JSON.stringify(controls));
+    if (editor.entries.length + editor.suggestions.length > 0) localStorage.setItem(controlsKey(datasetId), JSON.stringify(editor));
     else localStorage.removeItem(controlsKey(datasetId));
   } catch {
-    // Without storage the added controls simply do not survive a reload.
+    // Without storage the agent editor simply does not survive a reload.
   }
 }
 
 /**
- * Forget everything kept for one dataset: its chart, its conversation, its filters, its added controls and the note
+ * Forget everything kept for one dataset: its chart, its conversation, its filters, its agent editor and the note
  * that the agent already suggested a starting chart. The next time it opens is a first time.
  */
 export function forgetDataset(datasetId: string): void {

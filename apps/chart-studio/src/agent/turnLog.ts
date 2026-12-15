@@ -31,7 +31,7 @@ export type Turn = {
   filters?: 'shown' | 'repaired' | 'rejected';
   /** Why the filter panel was rejected, or what was wrong before the repair. */
   filterErrors?: string[];
-  /** Labels of the controls this turn added to the panel. */
+  /** Labels of the controls this turn brought into the agent editor. */
   controlsAdded?: string[];
   /** Controls the model proposed that could not be shown, each with the reason. */
   controlsRejected?: string[];

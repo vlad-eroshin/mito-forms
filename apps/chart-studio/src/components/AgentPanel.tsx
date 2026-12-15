@@ -121,12 +121,12 @@ function TurnView({ turn, onUndo }: { turn: Turn; onUndo?: () => void }) {
       )}
       {turn.controlsAdded && turn.controlsAdded.length > 0 && (
         <div className="text-[11px] text-muted-foreground" data-testid="turn-controls">
-          Added to the controls: {turn.controlsAdded.join(', ')}.
+          Added to the agent editor: {turn.controlsAdded.join(', ')}.
         </div>
       )}
       {turn.controlsRejected && turn.controlsRejected.length > 0 && (
         <details className="text-[11px] text-amber-700">
-          <summary className="cursor-pointer">Some controls it asked for could not be added</summary>
+          <summary className="cursor-pointer">Some controls it asked for could not be shown</summary>
           <ul className="mt-1 list-disc pl-4">
             {turn.controlsRejected.map(reason => (
               <li key={reason}>{reason}</li>

@@ -70,8 +70,10 @@ export type AgentRequest = {
   /** Who last set each filter in `filters`, by position: the model, or the person (added or adjusted by hand). */
   filterOrigins?: ('model' | 'user')[];
   filterRepair?: FilterRepairRequest;
-  /** Controls the agent added to the panel in earlier turns: their labels and spec paths. */
-  addedControls?: { label: string; path: string }[];
+  /** The agent editor as it stands: each row is a full-editor control by name, or a described one. */
+  panel?: ({ use: string } | { label: string; path: string })[];
+  /** The full editor's controls the model may put in its panel with `use`. */
+  panelCatalog?: { name: string; label: string }[];
 };
 
 /** A declared change to something the user edited by hand. */
@@ -80,8 +82,10 @@ export type Override = { path: string; reason: string };
 export type SetChartCall = {
   spec: unknown;
   overrides: Override[];
-  /** Controls the model wants added to the panel, unchecked. See `ExtraControl`. */
-  controls?: unknown[];
+  /** The whole agent editor for this chart, unchecked. See `PanelEntry`. */
+  panel?: unknown[];
+  /** Charts worth looking at next, unchecked. See `Suggestion`. */
+  suggestions?: unknown[];
 };
 
 /** A filter panel, as A2UI v1.0 messages for one surface. */
