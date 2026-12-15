@@ -87,6 +87,7 @@ export const basicEditor: EditorMetadata = {
 </table>
 
 More declarations and the UI they produce: [live Storybook](https://vlad-eroshin.github.io/mito-forms/storybook/bulma).
+Every field type and property, with a minimal example of each: [declaration reference](docs/field-types.md).
 
 ## Install
 
