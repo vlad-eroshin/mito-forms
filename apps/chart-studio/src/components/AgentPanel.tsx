@@ -119,6 +119,21 @@ function TurnView({ turn, onUndo }: { turn: Turn; onUndo?: () => void }) {
           ))}
         </ul>
       )}
+      {turn.controlsAdded && turn.controlsAdded.length > 0 && (
+        <div className="text-[11px] text-muted-foreground" data-testid="turn-controls">
+          Added to the controls: {turn.controlsAdded.join(', ')}.
+        </div>
+      )}
+      {turn.controlsRejected && turn.controlsRejected.length > 0 && (
+        <details className="text-[11px] text-amber-700">
+          <summary className="cursor-pointer">Some controls it asked for could not be added</summary>
+          <ul className="mt-1 list-disc pl-4">
+            {turn.controlsRejected.map(reason => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {turn.filters && (
         <div className={`text-[11px] ${turn.filters === 'rejected' ? 'text-amber-700' : 'text-muted-foreground'}`} data-testid="turn-filters">
           {turn.filters === 'shown' && 'Filters added above the chart.'}

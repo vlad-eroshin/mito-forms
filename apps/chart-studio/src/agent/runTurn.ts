@@ -31,6 +31,8 @@ export type TurnContext = {
   /** The filter panel's data model, when one is showing. */
   filters?: FilterModel;
   filterOrigins?: ('model' | 'user')[];
+  /** Controls the agent added in earlier turns. */
+  addedControls?: { label: string; path: string }[];
   /**
    * The chart as it is right now. A turn takes seconds and the person can keep editing meanwhile,
    * so hand edits are enforced against this, not against what was sent.
@@ -43,6 +45,8 @@ export type TurnResult = {
   spec?: Spec;
   /** Hand-edited paths whose values are now the model's, so they stop counting as hand edits. */
   releasedPaths?: string[];
+  /** Controls the model asked to add to the panel, still unchecked; the app knows what it already has. */
+  proposedControls?: unknown[];
   /** A filter panel that passed every check, to show in place of any earlier one. */
   filterPanel?: FilterPanelState;
 };
@@ -157,6 +161,7 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
     turns: summarizeTurns(context.turns),
     message,
     trigger: context.trigger,
+    addedControls: context.addedControls,
   };
 
   const finish = async (
@@ -171,7 +176,9 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
       return { turn: { ...base, assistant: '', outcome: 'superseded', model: reply.model } };
     }
     const turn: Turn = { ...base, assistant: reply.text, outcome, errors, model: reply.model, ...result.turn };
-    return turn.outcome === 'chart_rejected' ? { turn } : { turn, spec: result.spec, releasedPaths: result.released };
+    return turn.outcome === 'chart_rejected'
+      ? { turn }
+      : { turn, spec: result.spec, releasedPaths: result.released, proposedControls: call.controls };
   };
 
   /** The filter half of a turn: check the panel, give the model one repair, and report. */
@@ -245,7 +252,8 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
     if (secondCheck.ok && second.setChart) {
       return finish(
         secondCheck.spec,
-        second.setChart,
+        // A repair that says nothing about controls keeps the ones proposed the first time.
+        { ...second.setChart, controls: second.setChart.controls ?? first.setChart.controls },
         { ...second, text: second.text || first.text },
         'chart_repaired',
         firstCheck.errors

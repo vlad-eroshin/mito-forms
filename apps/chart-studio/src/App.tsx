@@ -15,7 +15,8 @@ import {
   withDefaultAggregate,
 } from './controls/controls';
 import { buildDeclaration } from './controls/declaration';
-import { ModelChangedContext, studioRegistry } from './controls/registry';
+import { ModelChangedContext, RemoveControlContext, studioRegistry } from './controls/registry';
+import { buildExtraControls, mergeExtraControls, type ExtraControl } from './controls/extraControls';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
 import {
   addFilter,
@@ -28,7 +29,7 @@ import {
 } from './filters/filterMessages';
 import { rendererCatalog } from './a2ui/catalogInfo';
 import { applyFilters, filterHistograms, listCategories, openUp, type FilterModel, type FilterPanelState } from './filters/filters';
-import { forgetDataset, lastDatasetId, loadChart, loadFilters, markSuggested, saveChart, saveFilters, wasSuggested } from './spec/chartStore';
+import { forgetDataset, lastDatasetId, loadChart, loadExtraControls, loadFilters, saveExtraControls, markSuggested, saveChart, saveFilters, wasSuggested } from './spec/chartStore';
 import type { Spec } from './spec/spec';
 import { withHeatmapShape } from './spec/heatmap';
 
@@ -131,7 +132,24 @@ export function App() {
   // The chart is saved with every change, next to this dataset's conversation.
   useEffect(() => saveChart(datasetId, { spec, editedPaths, modelPaths }), [datasetId, spec, editedPaths, modelPaths]);
 
-  const controls = useMemo(() => (dataset ? buildControls(dataset.schema) : []), [dataset]);
+  // Controls the agent added for this dataset, as data. They join the built-in ones in the declaration.
+  const [extraControls, setExtraControls] = useState<ExtraControl[]>(() => loadExtraControls(datasetId));
+  const extraControlsRef = useRef(extraControls);
+  extraControlsRef.current = extraControls;
+  const commitExtraControls = useCallback(
+    (next: ExtraControl[]) => {
+      extraControlsRef.current = next;
+      setExtraControls(next);
+      saveExtraControls(datasetId, next);
+    },
+    [datasetId]
+  );
+  const removeExtraControl = useCallback(
+    (path: string) => commitExtraControls(extraControlsRef.current.filter(c => c.path !== path)),
+    [commitExtraControls]
+  );
+  const builtIn = useMemo(() => (dataset ? buildControls(dataset.schema) : []), [dataset]);
+  const controls = useMemo(() => [...builtIn, ...buildExtraControls(extraControls)], [builtIn, extraControls]);
   const declaration = useMemo(() => buildDeclaration(controls), [controls]);
   // The column schema, the same one the model is shown, feeds the column dropdowns.
   const dataSources = useMemo<{ [id: string]: DataSourceState }>(
@@ -235,6 +253,7 @@ export function App() {
   useEffect(() => {
     setTurns(loadTurns(datasetId));
     setFilterPanel(loadFilters(datasetId));
+    setExtraControls(loadExtraControls(datasetId));
     setPending(null);
     setUndo(null);
     setHeldSpec(null);
@@ -287,6 +306,7 @@ export function App() {
             trigger,
             filters: filterPanelRef.current?.model,
             filterOrigins: filterPanelRef.current?.origins,
+            addedControls: extraControlsRef.current.map(({ label, path }) => ({ label, path })),
             latest: () => stateRef.current,
           },
           controller.signal
@@ -298,10 +318,20 @@ export function App() {
         if (trigger?.type === 'suggest' && !quiet) markSuggested(datasetId);
         if (result.spec) {
           const before = stateRef.current;
+          // Controls the model asked for are checked against what the panel already has, then added.
+          const merged = mergeExtraControls(
+            extraControlsRef.current,
+            result.proposedControls,
+            builtIn.map(c => c.path(result.spec!))
+          );
+          if (merged.added.length > 0) commitExtraControls(merged.controls);
+          if (merged.added.length > 0) result.turn.controlsAdded = merged.added;
+          if (merged.rejected.length > 0) result.turn.controlsRejected = merged.rejected;
+          const all = [...builtIn, ...buildExtraControls(merged.controls)];
           dispatch({
             type: 'modelEdit',
             spec: result.spec,
-            changedPaths: changedControlPaths(controls, before.spec, result.spec),
+            changedPaths: changedControlPaths(all, before.spec, result.spec),
             releasedPaths: result.releasedPaths ?? [],
           });
           // Only a layout the person did not ask for in words gets an undo.
@@ -322,7 +352,7 @@ export function App() {
         // Aborted: replaced by a newer turn, or the dataset changed. Whoever aborted owns the panel now.
       }
     },
-    [commitFilters, commitTurns, controls, dataset, datasetId, info.file]
+    [builtIn, commitExtraControls, commitFilters, commitTurns, dataset, datasetId, info.file]
   );
 
   const handleEdit = useCallback(
@@ -441,8 +471,10 @@ export function App() {
             <div className="studio-controls px-3 pb-3">
             {ready && (
               <ModelChangedContext.Provider value={modelChanged}>
+                <RemoveControlContext.Provider value={removeExtraControl}>
                 <FormEditor<Spec>
-                  key={datasetId}
+                  // The declaration is read once per mount, so a changed set of controls is a new editor.
+                  key={`${datasetId}:${extraControls.map(c => c.path).join()}`}
                   editorMetadata={declaration}
                   initialData={spec}
                   data={spec}
@@ -451,6 +483,7 @@ export function App() {
                   componentRegistry={studioRegistry}
                   contextParams={spec as ParamsMap}
                 />
+                </RemoveControlContext.Provider>
               </ModelChangedContext.Provider>
             )}
             </div>

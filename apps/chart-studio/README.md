@@ -33,7 +33,7 @@ The app runs on <http://localhost:5183>.
 echo 'CHART_STUDIO_MODEL=fake' > apps/chart-studio/.env.local
 ```
 
-A stand-in model that understands mark names (`bar`, `line`, `area`, `point`), `heatmap`, and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
+A stand-in model that understands mark names (`bar`, `line`, `area`, `point`), `heatmap`, `control` (adds two controls to the panel), and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
 
 ### With a real model
 
@@ -65,7 +65,9 @@ The mark is one of point, bar, line, area or heatmap. A heatmap is Vega-Lite's `
 
 Switch the mark from bar to line and the panel reshapes itself. Nobody regenerated it — the conditions re-evaluated. A fieldset whose controls are all conditional disappears entirely when none of them applies.
 
-**The model owns the spec.** It decides what the chart should be. It does not author controls, and it never writes a predicate while you drag something.
+**The model owns the spec.** It decides what the chart should be. It never writes a predicate while you drag something.
+
+**The model can extend the panel.** The built-in controls cannot cover all of Vega-Lite. When you ask for something they lack, such as how bubble sizes grow or a legend's title, the model sets it in the spec and sends a control for it: a label, a spec path and an input type, as data. The app checks it and appends it to the declaration as one more field with a `dataPath`, in a section called "Added by the agent". From then on you adjust it yourself. See [Controls the agent adds](#controls-the-agent-adds).
 
 **The model designs the filters.** Which columns are worth filtering depends on the dataset, so here the split goes the other way: the model picks the filters and lays out the panel, and the app only draws it. See [Filters](#filters).
 
@@ -141,6 +143,21 @@ The model designs the panel. The app fixes only the data model at `/filters`: `r
 Rows are filtered in the browser before they reach the chart, so the spec stays free of filter transforms and "Show spec" does not show the filters.
 
 The catalog's sample surface, with every component, renders at `/?a2ui`.
+
+## Controls the agent adds
+
+`set_chart` takes an optional `controls` list. Each entry is plain data:
+
+```json
+{ "label": "Largest bubble", "path": "encoding.size.scale.rangeMax", "type": "slider", "min": 50, "max": 3000, "step": 50 }
+```
+
+- **Types:** `slider`, `number`, `switch`, `select` (with `options`) and `text`. Each edits one number, string or boolean at one dotted path under `mark`, `encoding` or `config`.
+- **Checks:** a control is turned down when its path is malformed, when the panel already has a control for that path, or when it targets what a chart is made of (the mark type, a channel's field, type, aggregate, bin or time unit). The turn says which were added and which were not, and why.
+- **Conditions come from the path, not the model:** a control under `encoding.<channel>` shows only while that channel is in use.
+- **They are yours afterwards:** they carry the "set by model" dot until you change them, are kept per dataset across reloads, and each has a × that removes the control while the chart keeps its value. At most 12 at a time.
+
+The offline stand-in adds two when you type `control`.
 
 ## The agent contract
 

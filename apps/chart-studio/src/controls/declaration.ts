@@ -1,6 +1,7 @@
 import type { EditorMetadata, FieldSetMetadata, InputOption, ParamsMap, ReducersMap } from '@mito-forms/core';
 import type { Spec } from '../spec/spec';
 import { differs, FIELDSETS, type Control } from './controls';
+import { EXTRA_FIELDSET } from './extraControls';
 
 export const CHART_FORM_ID = 'chartControls';
 
@@ -26,7 +27,8 @@ const asExpression = (condition: string) => `!{${condition}}`;
 export function buildDeclaration(controls: Control[]): EditorMetadata<Spec> {
   const reducers: ReducersMap<Spec>[string] = {};
 
-  const fieldSets: FieldSetMetadata[] = FIELDSETS.map(({ name, title, collapsed }) => {
+  const used = FIELDSETS.filter(({ name }) => controls.some(c => c.fieldset === name));
+  const fieldSets: FieldSetMetadata[] = used.map(({ name, title, collapsed }) => {
     const members = controls.filter(c => c.fieldset === name);
     const coded = members.filter(c => !c.declared);
 
@@ -55,7 +57,12 @@ export function buildDeclaration(controls: Control[]): EditorMetadata<Spec> {
         name: control.name,
         // Lets the field decorator tell which control it is drawing.
         // and how to lay it out: a switch beside its label, long choices on their own row.
-        customProps: { control: control.name, layout: layoutOf(control) },
+        customProps: {
+          control: control.name,
+          layout: layoutOf(control),
+          // An added control can be taken out of the panel again; the decorator draws the ×.
+          ...(control.fieldset === EXTRA_FIELDSET ? { removablePath: control.path({} as Spec) } : {}),
+        },
         ...(control.declared ? {} : { value: (spec: ParamsMap) => control.read(spec as Spec) }),
         render: control.render ? asExpression(control.render) : undefined,
       })),

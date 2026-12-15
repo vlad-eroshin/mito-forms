@@ -8,6 +8,7 @@ import { toHeatmap } from '../src/spec/heatmap.js';
  * It understands a handful of phrases and nothing else:
  *   "bar" / "line" / "area" / "point"  switch the mark
  *   "heatmap"                           lays the chart out as a heatmap
+ *   "control"                           adds a stroke width slider and a legend title box to the panel
  *   "broken"                            sends a spec with an unknown field, then repairs it
  *   "hopeless"                          sends a broken spec even on the retry
  *   "filter"                            shows a filter panel for the first number and category columns
@@ -34,6 +35,23 @@ export function fakeModel(request: AgentRequest): AgentResponse {
   if (request.trigger) {
     return { ...base, text: 'The chart already works; no change needed.' };
   }
+  if (text.includes('control')) {
+    const spec = { ...request.spec, mark: { ...request.spec.mark, strokeWidth: 2 } };
+    return {
+      ...base,
+      text: 'Added controls for the stroke width and the legend title.',
+      setChart: {
+        spec,
+        overrides: [],
+        controls: [
+          { label: 'Stroke width', path: 'mark.strokeWidth', type: 'slider', min: 0, max: 8, step: 0.5 },
+          { label: 'Legend title', path: 'encoding.color.legend.title', type: 'text' },
+          // Turned down by the app: the panel has its own control for the mark.
+          { label: 'Mark', path: 'mark.type', type: 'text' },
+        ],
+      },
+    };
+  }
   if (text.includes('heatmap')) {
     return { ...base, text: 'Laid the chart out as a heatmap.', setChart: { spec: toHeatmap(request.spec), overrides: [] } };
   }
@@ -45,7 +63,7 @@ export function fakeModel(request: AgentRequest): AgentResponse {
       setChart: { spec: { ...request.spec, mark: { ...request.spec.mark, type: mark } }, overrides: [] },
     };
   }
-  return { ...base, text: 'The fake model only understands mark names, "heatmap", "filter", "broken" and "hopeless".' };
+  return { ...base, text: 'The fake model only understands mark names, "heatmap", "control", "filter", "broken" and "hopeless".' };
 }
 
 function fakeFilterMessages(request: AgentRequest, bad: boolean): unknown[] {

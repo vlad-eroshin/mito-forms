@@ -21,6 +21,9 @@ const SECTION =
 /** Names of the controls whose value the model set most recently. Supplied by the app. */
 export const ModelChangedContext = createContext<ReadonlySet<string>>(new Set());
 
+/** Takes a control the agent added out of the panel, by its spec path. Supplied by the app. */
+export const RemoveControlContext = createContext<(path: string) => void>(() => {});
+
 /**
  * One control on one row, as in a property inspector: the label on the left, the input on the
  * right. A switch keeps its own width and gives the rest to the label; a control marked `wide`
@@ -29,6 +32,19 @@ export const ModelChangedContext = createContext<ReadonlySet<string>>(new Set())
 const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, controlElement, customProps }) => {
   const byModel = useContext(ModelChangedContext).has(String(customProps?.control ?? ''));
   const layout = String(customProps?.layout ?? 'row');
+  const removeControl = useContext(RemoveControlContext);
+  const removablePath = typeof customProps?.removablePath === 'string' ? customProps.removablePath : null;
+  const remove = removablePath && (
+    <button
+      type="button"
+      onClick={() => removeControl(removablePath)}
+      aria-label={`Remove the ${label} control`}
+      title="Remove this control. The chart keeps its value."
+      className="flex-none cursor-pointer rounded px-1 text-[13px] leading-none text-faint hover:bg-muted hover:text-foreground"
+    >
+      ×
+    </button>
+  );
   const heading = label && (
     <div className={`flex min-w-0 items-center gap-1.5 ${layout === 'row' ? 'w-[92px] flex-none' : 'flex-1'}`}>
       {byModel && (
@@ -47,7 +63,10 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
   if (layout === 'wide') {
     return (
       <div className="flex flex-col gap-1" data-by-model={byModel || undefined}>
-        {heading}
+        <div className="flex items-center">
+          {heading}
+          {remove}
+        </div>
         {controlElement}
       </div>
     );
@@ -56,6 +75,7 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
     <div className="flex min-h-7 items-center gap-2" data-by-model={byModel || undefined}>
       {heading}
       <div className={layout === 'toggle' ? 'flex flex-none items-center' : 'min-w-0 flex-1'}>{controlElement}</div>
+      {remove}
     </div>
   );
 };

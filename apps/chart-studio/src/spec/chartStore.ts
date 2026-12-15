@@ -1,4 +1,5 @@
 import type { FilterPanelState } from '../filters/filters';
+import type { ExtraControl } from '../controls/extraControls';
 import type { Spec } from './spec';
 
 /** The chart as saved in the browser: the spec and who last set what. */
@@ -86,12 +87,33 @@ export function saveFilters(datasetId: string, panel: FilterPanelState | null): 
   }
 }
 
+const controlsKey = (datasetId: string) => `chart-studio:controls:${datasetId}`;
+
+/** Controls the agent added to the panel are kept per dataset, with the chart they were added for. */
+export function loadExtraControls(datasetId: string): ExtraControl[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(controlsKey(datasetId)) ?? '[]') as ExtraControl[];
+    return Array.isArray(saved) ? saved.filter(c => c && typeof c.path === 'string' && typeof c.label === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveExtraControls(datasetId: string, controls: ExtraControl[]): void {
+  try {
+    if (controls.length > 0) localStorage.setItem(controlsKey(datasetId), JSON.stringify(controls));
+    else localStorage.removeItem(controlsKey(datasetId));
+  } catch {
+    // Without storage the added controls simply do not survive a reload.
+  }
+}
+
 /**
- * Forget everything kept for one dataset: its chart, its conversation, its filters and the note
+ * Forget everything kept for one dataset: its chart, its conversation, its filters, its added controls and the note
  * that the agent already suggested a starting chart. The next time it opens is a first time.
  */
 export function forgetDataset(datasetId: string): void {
-  for (const kind of ['chart', 'suggested', 'filters', 'turns']) {
+  for (const kind of ['chart', 'suggested', 'filters', 'turns', 'controls']) {
     localStorage.removeItem(`chart-studio:${kind}:${datasetId}`);
   }
 }

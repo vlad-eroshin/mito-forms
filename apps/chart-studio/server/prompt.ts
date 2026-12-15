@@ -39,6 +39,36 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
           required: ['path', 'reason'],
         },
       },
+      controls: {
+        type: 'array',
+        description:
+          'Controls to add to the person\'s panel for parts of this spec that have none, so they can keep ' +
+          'adjusting what they just asked you for. See "Adding controls". Leave out when nothing needs one.',
+        items: {
+          type: 'object',
+          properties: {
+            label: { type: 'string', description: 'Short name shown beside the input, at most 40 characters.' },
+            path: {
+              type: 'string',
+              description: 'Dotted path in the spec that the control edits, e.g. "encoding.size.scale.rangeMax".',
+            },
+            type: { type: 'string', enum: ['slider', 'number', 'switch', 'select', 'text'] },
+            min: { type: 'number', description: 'Lower bound, for slider (required) and number.' },
+            max: { type: 'number', description: 'Upper bound, for slider (required) and number.' },
+            step: { type: 'number', description: 'Increment, for slider and number.' },
+            options: {
+              type: 'array',
+              description: 'Choices for a select, 2 to 20.',
+              items: {
+                type: 'object',
+                properties: { label: { type: 'string' }, value: {} },
+                required: ['label', 'value'],
+              },
+            },
+          },
+          required: ['label', 'path', 'type'],
+        },
+      },
     },
     required: ['spec', 'summary'],
   },
@@ -198,6 +228,15 @@ The person keeps adjusting the chart through the controls after you, so build ch
 - Look: title, encoding.color.scale.scheme (tableau10, set2, dark2, category10, viridis, blues; the last two suit a heatmap), config.legend ({"orient": "bottom" | "top" | "left" | "top-left" | "top-right" | "bottom-left" | "bottom-right"}, the corner ones sitting inside the plot, or {"disable": true}).
 Reach outside this list (other channels such as xOffset or shape, other bin or scale options) only when the request cannot be met with it, and say in the summary that this part has no control.
 
+Adding controls:
+When the person asks for something the list above has no control for (how bubble sizes grow, a legend's title or number format, a mark's stroke width or corner radius, an axis's label angle), set it in the spec and also add a control for it in set_chart's controls, so they can keep adjusting it without asking again. The app appends your controls to the panel in a section called "Added by the agent"; they stay for this dataset until the person removes them.
+- Each control edits one value at one dotted path under mark, encoding or config, and the value must be a single number, string or boolean. Prefer the scalar form of a property: scale.rangeMin and scale.rangeMax, not the scale.range array; axis.labelAngle, legend.title, legend.format, legend.labelFontSize, mark.strokeWidth, mark.cornerRadius.
+- Pick the input by the value: slider for a bounded number (give min, max and a sensible step), number for an unbounded one, switch for true/false, select for a fixed set of choices (give options with the exact values Vega-Lite accepts), text for free text such as a title or a format string.
+- Always set the value in the spec in the same call, so the control opens on it.
+- A control under encoding.<channel> is shown only while that channel is in use; you cannot write conditions yourself.
+- Do not add a control for anything in "What the controls can express", for a field, type, aggregate, bin or timeUnit, or for one already listed under "Controls you added". Add at most three in a turn, and only ones the request points to: an unused control is clutter.
+- To add a control without changing the chart, call set_chart with the current spec unchanged and the control.
+
 Respecting hand edits:
 Each turn lists the spec paths the person set by hand. They chose those values on purpose, so carry them over unchanged unless their request clearly asks for something that conflicts. When you do change or remove one, list it in set_chart's overrides with a reason. A path that no longer applies after a legitimate change (for example a point size after switching to bars) counts as an override too. The app checks this: any hand-edited value you change without listing it is put back, which can leave the chart in a state you did not intend.
 
@@ -223,6 +262,9 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
     request.editedPaths.length > 0
       ? `Edited by hand: ${request.editedPaths.join(', ')}`
       : 'Edited by hand: nothing yet',
+    request.addedControls?.length
+      ? `Controls you added: ${request.addedControls.map(c => `${c.label} (${c.path})`).join(', ')}`
+      : 'Controls you added: none',
     ...(request.catalog
       ? [
           '',
