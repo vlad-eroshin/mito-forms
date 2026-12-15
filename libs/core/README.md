@@ -20,7 +20,7 @@ This package draws nothing itself. Components come from a registry, which an ada
 npm install @mito-forms/core @mito-forms/bulma
 ```
 
-The package depends on React 19.
+React 18 or later is a peer dependency (releases up to 0.2.23-beta bundled React 19 as a direct dependency).
 
 ## Use
 

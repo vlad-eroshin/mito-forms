@@ -1,7 +1,7 @@
 {
   "name": "@mito-forms/core",
   "version": "0.2.23-beta",
-  "description": "Framework-agnostic runtime that renders UI from declarative JSON metadata — component registry, conditional logic, and data binding.",
+  "description": "Framework-agnostic runtime that renders UI from declarative JSON metadata \u2014 component registry, conditional logic, and data binding.",
   "keywords": [
     "react",
     "typescript",
@@ -39,7 +39,7 @@
     "lint": "eslint ./src --ext .ts,.tsx,.js,.jsx",
     "lint:fix": "eslint ./src --ext .ts,.tsx,.js,.jsx --fix",
     "format": "prettier './**/*.{js,jsx,ts,tsx,css,md,json}' --write",
-    "clean": "rm -rf dist node_modules package-lock.json && echo '✅ Project cleaned. Run npm install or yarn install.'",
+    "clean": "rm -rf dist node_modules package-lock.json && echo '\u2705 Project cleaned. Run npm install or yarn install.'",
     "build:beforePublish": "tsc --project ./tsconfig.json --outDir ./dist",
     "publish:core": "pnpm run build:beforePublish && pnpm publish --access public"
   },
@@ -63,10 +63,12 @@
     "@fortawesome/free-solid-svg-icons": "^6.7.2",
     "jmespath": "^0.16.0",
     "ramda": "^0.30.1",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
     "react-intl": "7.1.6",
     "uuid-by-string": "^4.0.0"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",
@@ -92,6 +94,8 @@
     "jest-environment-jsdom": "^29.7.0",
     "prettier": "^3.2.5",
     "prop-types": "^15.8.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
     "sass": "^1.86.3",
     "sass-loader": "^16.0.5",
     "style-loader": "^4.0.0",
