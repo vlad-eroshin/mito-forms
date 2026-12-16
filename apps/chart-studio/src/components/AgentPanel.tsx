@@ -191,6 +191,7 @@ export function AgentPanel({
   pending,
   disabled,
   undoableTurnId,
+  suggestions,
   onSend,
   onNewChat,
   onUndo,
@@ -203,6 +204,8 @@ export function AgentPanel({
   disabled: boolean;
   /** The turn whose layout can still be taken back, if any. */
   undoableTurnId: string | null;
+  /** Views the agent proposed for this chart; pressing one sends its prompt. */
+  suggestions: { label: string; prompt: string }[];
   onSend: (message: string) => void;
   onNewChat: () => void;
   onUndo: () => void;
@@ -274,6 +277,25 @@ export function AgentPanel({
       </div>
 
       <div className="flex flex-none flex-col gap-2.5 border-t border-border px-4 py-3">
+        {suggestions.length > 0 && (
+          <div className="flex flex-col gap-1.5" data-testid="suggestions">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-strong">Look at next</div>
+            <div className="flex flex-wrap gap-1.5">
+              {suggestions.map(suggestion => (
+                <button
+                  key={suggestion.label}
+                  type="button"
+                  disabled={disabled || pending !== null}
+                  title={suggestion.prompt}
+                  onClick={() => onSend(suggestion.prompt)}
+                  className="cursor-pointer rounded-full border border-violet-200 bg-violet-50/60 px-2.5 py-1 text-left text-[12px] text-violet-900 transition-colors hover:border-violet-300 hover:bg-violet-100 disabled:cursor-default disabled:opacity-40"
+                >
+                  {suggestion.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <form onSubmit={submit} className="flex flex-col gap-1.5">
           <label htmlFor="agent-message" className="sr-only">
             Message to the agent

@@ -734,26 +734,6 @@ export function App() {
                             </button>
                           </div>
                         )}
-                        {agentEditor.suggestions.length > 0 && (
-                          <div className="flex flex-col gap-1.5 border-t border-border px-3 py-3" data-testid="suggestions">
-                            <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-strong">
-                              Look at next
-                            </div>
-                            {agentEditor.suggestions.map(suggestion => (
-                              <button
-                                key={suggestion.label}
-                                type="button"
-                                disabled={pending !== null}
-                                title={suggestion.prompt}
-                                onClick={() => handleSend(suggestion.prompt)}
-                                className="cursor-pointer rounded-md border border-violet-200 bg-violet-50/60 px-2 py-1.5 text-left text-[12px] text-violet-900 transition-colors hover:border-violet-300 hover:bg-violet-100 disabled:cursor-default disabled:opacity-40"
-                              >
-                                {suggestion.label}
-                                <span aria-hidden="true" className="float-right text-violet-400">→</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
                       </div>
                     )}
                   </RemoveControlContext.Provider>
@@ -923,6 +903,7 @@ export function App() {
             pending={pending}
             disabled={!ready}
             undoableTurnId={undoableTurnId}
+            suggestions={ready ? agentEditor.suggestions : []}
             onSend={handleSend}
             onNewChat={handleNewChat}
             onUndo={handleUndo}
