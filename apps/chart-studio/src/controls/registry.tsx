@@ -196,7 +196,7 @@ const Segmented: FunctionComponent<FormInputFieldProps> = ({ config, value, onCh
           aria-pressed={selected}
           onClick={() => onChange({ [config.name]: option.value })}
           className={[
-            'h-6 min-w-0 flex-auto cursor-pointer truncate rounded-md px-1.5 text-xs transition-colors',
+            `h-6 min-w-0 flex-auto cursor-pointer truncate rounded-md text-xs transition-colors ${wraps ? 'px-0.5' : 'px-1.5'}`,
             selected
               ? 'bg-card font-medium text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.04)]'
               : 'text-muted-foreground hover:text-foreground',
