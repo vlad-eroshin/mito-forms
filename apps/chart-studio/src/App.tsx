@@ -390,6 +390,9 @@ export function App() {
     setTurns(loadTurns(datasetId));
     setFilterPanel(loadFilters(datasetId));
     setAgentEditor(loadAgentEditor(datasetId));
+    // An arrival still playing belongs to the dataset just left.
+    window.clearTimeout(arrivalTimer.current);
+    setArrival(NO_ARRIVAL);
     setPending(null);
     setUndo(null);
     setHeldSpec(null);
