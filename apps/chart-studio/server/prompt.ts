@@ -22,6 +22,7 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
         type: 'string',
         description:
           'One or two plain sentences telling the person what you changed, shown next to the chart. ' +
+          'When you also call set_filters in this turn, leave the filters out of this summary: its own summary follows this one. ' +
           'If you could not do exactly what they asked (for example the data is yearly and they asked ' +
           'for monthly), say what you did instead.',
       },
@@ -130,7 +131,9 @@ export const SET_FILTERS_TOOL: Anthropic.Beta.BetaTool = {
       },
       summary: {
         type: 'string',
-        description: 'One sentence telling the person which filters you set up and their starting values.',
+        description:
+          'One sentence telling the person which filters you set up and their starting values. ' +
+          'It is shown right after the set_chart summary when both tools are called in one turn, so it is the only place the filters are described.',
       },
     },
     required: ['messages', 'summary'],
@@ -379,7 +382,7 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
       ...(request.catalog
         ? [
             '',
-            'Also call set_filters, in the same turn, with a starting set of filters for exploring this dataset: three to five columns a newcomer would most want to narrow by, preferring the columns on your chart and one or two others that slice it meaningfully. Start every filter wide open (full range, every value ticked) so the first chart shows all the rows. Do not mention the filters in the summary beyond a short closing clause.',
+            'Also call set_filters, in the same turn, with a starting set of filters for exploring this dataset: three to five columns a newcomer would most want to narrow by, preferring the columns on your chart and one or two others that slice it meaningfully. Start every filter wide open (full range, every value ticked) so the first chart shows all the rows. The two summaries are shown one after the other as a single message: describe the filters only in the set_filters summary, in one sentence, and say nothing about filters in the set_chart summary.',
           ]
         : []),
     ].join('\n');
