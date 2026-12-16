@@ -278,7 +278,7 @@ Entries go to `localStorage` and, in development, append to `failure-log.jsonl` 
 
 ## Datasets
 
-Nine from [`vega-datasets`](https://github.com/vega/vega-datasets), each exercising something different:
+Fourteen from [`vega-datasets`](https://github.com/vega/vega-datasets), each exercising something different:
 
 | Dataset | What it is for |
 | :------ | :------------- |
@@ -291,6 +291,11 @@ Nine from [`vega-datasets`](https://github.com/vega/vega-datasets), each exercis
 | `birdstrikes.csv` | ten thousand rows with a date and several category columns; good for trying filters |
 | `disasters.csv` | deaths by kind and year; includes an "All natural disasters" total, so summing every kind double-counts |
 | `unemployment-across-industries.json` | monthly counts by industry; a stacked area |
+| `income.json` | share of households per income group, by US state; a map by state and a Sankey from region to income group |
+| `gapminder-health-income.csv` | income, health and population for 187 countries; a world map |
+| `airports.csv` | 3,376 US airports with their state; a map of counts by state |
+| `la-riots.csv` | 63 deaths in the 1992 Los Angeles riots, by type, race and gender; a Sankey across category columns |
+| `barley.json` | barley yields by variety, site and year; a Sankey sized by a summed measure |
 
 Each dataset keeps its own chart, conversation and filters in `localStorage`, so a reload brings back the chart the conversation was about. **Start over**, beside the dataset picker, forgets all three for that dataset and lets the agent set it up again.
 

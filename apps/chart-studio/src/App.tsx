@@ -522,8 +522,19 @@ export function App() {
         void startTurn('', { spec: next, editedPaths: union(editedPaths, paths) }, { type: 'mark_switch', from, to });
       } else if (chartShape(spec) !== chartShape(next)) {
         // No model turn follows this change, so the app adds what the new chart calls for by rule.
-        const extended = extendPanel(agentEditorRef.current.groups, next, catalog);
-        if (extended.changed) commitAgentEditor({ ...agentEditorRef.current, groups: extended.groups, byApp: true });
+        // A map and a Sankey have no axes, so going into or out of one starts the sections again
+        // rather than leaving the old chart's axis sections beside the new ones.
+        const own = (s: Spec) => {
+          const mark = (s as { mark?: unknown }).mark;
+          const type = typeof mark === 'string' ? mark : (mark as { type?: string } | undefined)?.type;
+          return type === 'geoshape' || type === 'sankey' ? type : '';
+        };
+        if (own(spec) !== own(next)) {
+          commitAgentEditor({ ...agentEditorRef.current, groups: baselinePanel(next, catalog), byApp: true });
+        } else {
+          const extended = extendPanel(agentEditorRef.current.groups, next, catalog);
+          if (extended.changed) commitAgentEditor({ ...agentEditorRef.current, groups: extended.groups, byApp: true });
+        }
       }
     },
     [autoArrange, catalog, commitAgentEditor, controls, editedPaths, spec, startTurn]
