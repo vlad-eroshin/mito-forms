@@ -1,6 +1,6 @@
 import type { EditorMetadata, FieldSetMetadata, InputOption, ParamsMap, ReducersMap } from '@mito-forms/core';
 import type { Spec } from '../spec/spec';
-import { differs, FIELDSETS, type Control } from './controls';
+import { differs, FIELDSETS, type Control, type ControlFieldset } from './controls';
 
 export const CHART_FORM_ID = 'chartControls';
 
@@ -23,10 +23,14 @@ const asExpression = (condition: string) => `!{${condition}}`;
  * and write, so they need no code here. Only the controls with real logic get a `value` function
  * and a share of the fieldset's reducer.
  */
-export function buildDeclaration(controls: Control[]): EditorMetadata<Spec> {
+export function buildDeclaration(
+  controls: Control[],
+  options: { removable?: boolean; fieldsets?: ControlFieldset[] } = {}
+): EditorMetadata<Spec> {
   const reducers: ReducersMap<Spec>[string] = {};
 
-  const fieldSets: FieldSetMetadata[] = FIELDSETS.map(({ name, title, collapsed }) => {
+  const used = (options.fieldsets ?? FIELDSETS).filter(({ name }) => controls.some(c => c.fieldset === name));
+  const fieldSets: FieldSetMetadata[] = used.map(({ name, title, collapsed }) => {
     const members = controls.filter(c => c.fieldset === name);
     const coded = members.filter(c => !c.declared);
 
@@ -55,7 +59,12 @@ export function buildDeclaration(controls: Control[]): EditorMetadata<Spec> {
         name: control.name,
         // Lets the field decorator tell which control it is drawing.
         // and how to lay it out: a switch beside its label, long choices on their own row.
-        customProps: { control: control.name, layout: layoutOf(control) },
+        customProps: {
+          control: control.name,
+          layout: layoutOf(control),
+          // A row of the agent editor can be taken out again; the decorator draws the ×.
+          ...(options.removable ? { removable: control.name } : {}),
+        },
         ...(control.declared ? {} : { value: (spec: ParamsMap) => control.read(spec as Spec) }),
         render: control.render ? asExpression(control.render) : undefined,
       })),

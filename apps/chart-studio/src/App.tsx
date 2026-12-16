@@ -15,7 +15,23 @@ import {
   withDefaultAggregate,
 } from './controls/controls';
 import { buildDeclaration } from './controls/declaration';
-import { ModelChangedContext, studioRegistry } from './controls/registry';
+import { ModelChangedContext, RemoveControlContext, SectionContext, studioRegistry, type SectionActions } from './controls/registry';
+import {
+  extendPanel,
+  buildPanelControls,
+  checkSuggestions,
+  groupFieldset,
+  groupKey,
+  groupTitle,
+  isUse,
+  resolvePanel,
+  rowLabel,
+  rowName,
+  type AgentEditorState,
+  type PanelGroup,
+} from './controls/extraControls';
+import { buildLibrary } from './controls/library';
+import { ADVANCED, chartShape } from './controls/panelBaseline';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
 import {
   addFilter,
@@ -28,7 +44,7 @@ import {
 } from './filters/filterMessages';
 import { rendererCatalog } from './a2ui/catalogInfo';
 import { applyFilters, filterHistograms, listCategories, openUp, type FilterModel, type FilterPanelState } from './filters/filters';
-import { forgetDataset, lastDatasetId, loadChart, loadFilters, markSuggested, saveChart, saveFilters, wasSuggested } from './spec/chartStore';
+import { forgetDataset, lastDatasetId, loadChart, loadAgentEditor, loadFilters, saveAgentEditor, markSuggested, saveChart, saveFilters, wasSuggested } from './spec/chartStore';
 import type { Spec } from './spec/spec';
 import { withHeatmapShape } from './spec/heatmap';
 
@@ -97,6 +113,8 @@ const initialState = (): StudioState => openDataset(lastDatasetId(DATASETS.map(d
 
 const AUTO_ARRANGE_KEY = 'chart-studio:auto-arrange';
 const FILTERS_OPEN_KEY = 'chart-studio:filters-open';
+const EDITOR_TAB_KEY = 'chart-studio:editor-tab';
+const TAILOR_REQUEST = 'Set up the agent editor for this chart.';
 
 // The A2UI renderer is loaded only when the agent has sent a panel to draw.
 const FilterPanel = lazy(() => import('./a2ui/FilterPanel'));
@@ -131,8 +149,111 @@ export function App() {
   // The chart is saved with every change, next to this dataset's conversation.
   useEffect(() => saveChart(datasetId, { spec, editedPaths, modelPaths }), [datasetId, spec, editedPaths, modelPaths]);
 
-  const controls = useMemo(() => (dataset ? buildControls(dataset.schema) : []), [dataset]);
-  const declaration = useMemo(() => buildDeclaration(controls), [controls]);
+  // The agent editor for this dataset, as data: the rows the model chose and the charts it suggests next.
+  const [agentEditor, setAgentEditor] = useState<AgentEditorState>(() => loadAgentEditor(datasetId));
+  const agentEditorRef = useRef(agentEditor);
+  agentEditorRef.current = agentEditor;
+  const commitAgentEditor = useCallback(
+    (next: AgentEditorState) => {
+      agentEditorRef.current = next;
+      setAgentEditor(next);
+      saveAgentEditor(datasetId, next);
+    },
+    [datasetId]
+  );
+  const removeAgentRow = useCallback(
+    (name: string) =>
+      commitAgentEditor({
+        ...agentEditorRef.current,
+        groups: agentEditorRef.current.groups
+          .map(group => ({ ...group, rows: group.rows.filter(row => rowName(row) !== name) }))
+          .filter(group => group.rows.length > 0),
+      }),
+    [commitAgentEditor]
+  );
+  // Sections the person folded or opened by hand, by group. They outlive a rebuilt editor.
+  const folded = useRef<Record<string, boolean>>({});
+  // Sections whose "More options" switch is on, by group.
+  const [moreOpen, setMoreOpen] = useState<Record<string, boolean>>({});
+  // Filled in below, once the controls are known; read by the section headers through this ref.
+  const heldBack = useRef<Record<string, number>>({});
+  const moreOpenRef = useRef(moreOpen);
+  moreOpenRef.current = moreOpen;
+  const sectionActions = useMemo<SectionActions>(() => {
+    const at = (fieldset: string) => agentEditorRef.current.groups.findIndex((_, i) => groupFieldset(i) === fieldset);
+    return {
+      onFold: (fieldset, collapsed) => {
+        const group = agentEditorRef.current.groups[at(fieldset)];
+        if (group) folded.current[groupKey(group)] = collapsed;
+      },
+      more: fieldset => {
+        const group = agentEditorRef.current.groups[at(fieldset)];
+        const count = heldBack.current[fieldset] ?? 0;
+        return group && count > 0 ? { count, on: !!moreOpenRef.current[groupKey(group)] } : null;
+      },
+      onMore: fieldset => {
+        const group = agentEditorRef.current.groups[at(fieldset)];
+        if (group) setMoreOpen(open => ({ ...open, [groupKey(group)]: !open[groupKey(group)] }));
+      },
+      onRemove: fieldset => {
+        const index = at(fieldset);
+        if (index < 0) return;
+        commitAgentEditor({
+          ...agentEditorRef.current,
+          groups: agentEditorRef.current.groups.filter((_, i) => i !== index),
+        });
+      },
+    };
+  }, [commitAgentEditor]);
+  // Which editor is showing on the left: the model's short one, or the full list.
+  const [editorTab, setEditorTab] = useState<'agent' | 'full'>(() =>
+    localStorage.getItem(EDITOR_TAB_KEY) === 'full' ? 'full' : 'agent'
+  );
+  const chooseEditorTab = (tab: 'agent' | 'full') => {
+    setEditorTab(tab);
+    localStorage.setItem(EDITOR_TAB_KEY, tab);
+  };
+  const builtIn = useMemo(() => (dataset ? buildControls(dataset.schema) : []), [dataset]);
+  // Everything the agent editor can use by name: the full editor's controls and the option library.
+  const catalog = useMemo(() => [...builtIn, ...buildLibrary()], [builtIn]);
+  const allAgentControls = useMemo(() => buildPanelControls(agentEditor.groups, catalog), [agentEditor.groups, catalog]);
+  // An advanced option waits behind its section's switch, unless someone has set it: what the model
+  // or the person touched stays in sight.
+  const touched = [...modelPaths, ...editedPaths].join();
+  const agentControls = useMemo(() => {
+    const set = touched.split(',');
+    const counts: Record<string, number> = {};
+    const shown = allAgentControls.filter(control => {
+      if (!ADVANCED.has(control.name) || set.includes(control.path(spec))) return true;
+      counts[control.fieldset] = (counts[control.fieldset] ?? 0) + 1;
+      const group = agentEditor.groups.find((_, i) => groupFieldset(i) === control.fieldset);
+      return !!group && !!moreOpen[groupKey(group)];
+    });
+    heldBack.current = counts;
+    return shown;
+    // `spec` is read only for paths, which change with the chart's shape, as `touched` does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentEditor.groups, allAgentControls, moreOpen, touched]);
+  // Every control on either tab, each once: what the hand-edit and "set by model" bookkeeping reads.
+  const controls = useMemo(
+    () => [...catalog, ...allAgentControls.filter(c => !catalog.some(b => b.name === c.name))],
+    [allAgentControls, catalog]
+  );
+  const declaration = useMemo(() => buildDeclaration(builtIn), [builtIn]);
+  // Section titles name the column each element is bound to, so they follow the spec.
+  const agentTitles = agentEditor.groups.map(group => groupTitle(group, spec)).join('|');
+  const agentDeclaration = useMemo(
+    () =>
+      buildDeclaration(agentControls, {
+        removable: true,
+        fieldsets: agentEditor.groups.map((group, index) => ({
+          name: groupFieldset(index),
+          title: agentTitles.split('|')[index],
+          collapsed: folded.current[groupKey(group)] ?? group.open === false,
+        })),
+      }),
+    [agentControls, agentEditor.groups, agentTitles]
+  );
   // The column schema, the same one the model is shown, feeds the column dropdowns.
   const dataSources = useMemo<{ [id: string]: DataSourceState }>(
     () => ({
@@ -235,6 +356,7 @@ export function App() {
   useEffect(() => {
     setTurns(loadTurns(datasetId));
     setFilterPanel(loadFilters(datasetId));
+    setAgentEditor(loadAgentEditor(datasetId));
     setPending(null);
     setUndo(null);
     setHeldSpec(null);
@@ -287,6 +409,18 @@ export function App() {
             trigger,
             filters: filterPanelRef.current?.model,
             filterOrigins: filterPanelRef.current?.origins,
+            panel: agentEditorRef.current.groups.map(group => ({
+              element: group.element,
+              ...(group.title ? { title: group.title } : {}),
+              rows: group.rows.map(row => (isUse(row) ? row.use : { label: row.label, path: row.path })),
+            })),
+            panelByApp: agentEditorRef.current.byApp,
+            panelCatalog: catalog.map(c => ({
+              name: c.name,
+              label: String(c.field.label ?? c.name),
+              // The library files each option under its element; the full editor's sections are not elements.
+              ...(builtIn.includes(c) ? {} : { element: c.fieldset }),
+            })),
             latest: () => stateRef.current,
           },
           controller.signal
@@ -298,10 +432,43 @@ export function App() {
         if (trigger?.type === 'suggest' && !quiet) markSuggested(datasetId);
         if (result.spec) {
           const before = stateRef.current;
+          // A panel the model sent replaces the agent editor, once each row has been checked.
+          const current = agentEditorRef.current;
+          let groups = current.groups;
+          let byApp = current.byApp;
+          if (result.proposedPanel) {
+            const had = groups.flatMap(group => group.rows.map(rowName));
+            const resolved = resolvePanel(result.proposedPanel, catalog, result.spec);
+            if (resolved.groups.length > 0) {
+              const added = resolved.groups
+                .flatMap(group => group.rows)
+                .filter(row => !had.includes(rowName(row)))
+                .map(row => rowLabel(row, catalog));
+              groups = resolved.groups;
+              byApp = false;
+              if (added.length > 0) result.turn.controlsAdded = added;
+            }
+            if (resolved.rejected.length > 0) result.turn.controlsRejected = resolved.rejected;
+          } else if (groups.length > 0 && chartShape(before.spec) !== chartShape(result.spec)) {
+            // The chart is a different chart now and the model left the editor alone: the app adds
+            // what the new chart calls for.
+            const extended = extendPanel(groups, result.spec, catalog);
+            groups = extended.groups;
+            byApp = byApp || extended.changed;
+          }
+          if (groups !== current.groups || result.proposedSuggestions) {
+            commitAgentEditor({
+              groups,
+              suggestions: result.proposedSuggestions ? checkSuggestions(result.proposedSuggestions) : current.suggestions,
+              ...(byApp ? { byApp: true } : {}),
+            });
+          }
+          const described = groups.map(group => ({ ...group, rows: group.rows.filter(row => !isUse(row)) }));
+          const all = [...catalog, ...buildPanelControls(described, catalog)];
           dispatch({
             type: 'modelEdit',
             spec: result.spec,
-            changedPaths: changedControlPaths(controls, before.spec, result.spec),
+            changedPaths: changedControlPaths(all, before.spec, result.spec),
             releasedPaths: result.releasedPaths ?? [],
           });
           // Only a layout the person did not ask for in words gets an undo.
@@ -322,7 +489,7 @@ export function App() {
         // Aborted: replaced by a newer turn, or the dataset changed. Whoever aborted owns the panel now.
       }
     },
-    [commitFilters, commitTurns, controls, dataset, datasetId, info.file]
+    [builtIn, catalog, commitAgentEditor, commitFilters, commitTurns, dataset, datasetId, info.file]
   );
 
   const handleEdit = useCallback(
@@ -339,9 +506,13 @@ export function App() {
         // Keep showing the chart from before the first switch until the arranged one is ready.
         setHeldSpec(held => held ?? spec);
         void startTurn('', { spec: next, editedPaths: union(editedPaths, paths) }, { type: 'mark_switch', from, to });
+      } else if (agentEditorRef.current.groups.length > 0 && chartShape(spec) !== chartShape(next)) {
+        // No model turn follows this change, so the app adds what the new chart calls for by rule.
+        const extended = extendPanel(agentEditorRef.current.groups, next, catalog);
+        if (extended.changed) commitAgentEditor({ ...agentEditorRef.current, groups: extended.groups, byApp: true });
       }
     },
-    [autoArrange, controls, editedPaths, spec, startTurn]
+    [autoArrange, catalog, commitAgentEditor, controls, editedPaths, spec, startTurn]
   );
 
   // The first time a dataset opens, with nothing done to it yet, the agent picks the starting chart.
@@ -435,25 +606,128 @@ export function App() {
 
         <div className="flex min-h-0 flex-1">
           <aside className="flex w-[280px] flex-none flex-col border-r border-border bg-card">
-            <PanelHeader icon="controls" title="Chart controls" />
-            {/* `relative` keeps the selects' hidden native inputs inside this scroll area. */}
-            <div className="relative min-h-0 flex-1 overflow-y-auto">
-            <div className="studio-controls px-3 pb-3">
-            {ready && (
-              <ModelChangedContext.Provider value={modelChanged}>
-                <FormEditor<Spec>
-                  key={datasetId}
-                  editorMetadata={declaration}
-                  initialData={spec}
-                  data={spec}
-                  onChange={handleEdit}
-                  dataSourceStates={dataSources}
-                  componentRegistry={studioRegistry}
-                  contextParams={spec as ParamsMap}
-                />
-              </ModelChangedContext.Provider>
-            )}
+            <PanelHeader icon="controls" title="Chart editor" />
+            <div role="tablist" aria-label="Chart editor" className="flex flex-none border-b border-border text-[12px]">
+              {(
+                [
+                  ['agent', 'Agent editor', 'A short editor the agent builds for the chart you are looking at'],
+                  ['full', 'Full editor', 'Every chart option'],
+                ] as const
+              ).map(([tab, label, title]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  id={`editor-tab-${tab}`}
+                  aria-selected={editorTab === tab}
+                  aria-controls="editor-panel"
+                  title={title}
+                  onClick={() => chooseEditorTab(tab)}
+                  className={`flex-1 cursor-pointer border-b-2 px-2 py-2 font-medium outline-none focus-visible:bg-muted ${
+                    editorTab === tab
+                      ? 'border-[var(--primary)] text-foreground'
+                      : 'border-transparent text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+            {/* `relative` keeps the selects' hidden native inputs inside this scroll area. */}
+            <div
+              id="editor-panel"
+              role="tabpanel"
+              aria-labelledby={`editor-tab-${editorTab}`}
+              className="relative min-h-0 flex-1 overflow-y-auto"
+            >
+              {ready && (
+                <ModelChangedContext.Provider value={modelChanged}>
+                  <RemoveControlContext.Provider value={removeAgentRow}>
+                    {editorTab === 'full' ? (
+                      <div className="studio-controls px-3 pb-3">
+                        <FormEditor<Spec>
+                          key={`full:${datasetId}`}
+                          editorMetadata={declaration}
+                          initialData={spec}
+                          data={spec}
+                          onChange={handleEdit}
+                          dataSourceStates={dataSources}
+                          componentRegistry={studioRegistry}
+                          contextParams={spec as ParamsMap}
+                        />
+                      </div>
+                    ) : (
+                      <div data-testid="agent-editor">
+                        {allAgentControls.length > 0 ? (
+                          <div className="studio-controls px-3 pb-1">
+                            {agentEditor.byApp && (
+                              <div className="-mx-3 flex items-center gap-2 border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground" data-testid="by-app">
+                                <span className="min-w-0 flex-1">Extended by rule after the chart changed.</span>
+                                <button
+                                  type="button"
+                                  disabled={pending !== null}
+                                  onClick={() => handleSend(TAILOR_REQUEST)}
+                                  className="flex-none cursor-pointer rounded-md border border-border px-1.5 py-0.5 hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                                >
+                                  Ask the agent
+                                </button>
+                              </div>
+                            )}
+                            <SectionContext.Provider value={sectionActions}>
+                            <FormEditor<Spec>
+                              // The declaration is read once per mount, so changed rows or titles make a new editor.
+                              key={`agent:${datasetId}:${agentControls.map(c => `${c.fieldset}/${c.name}`).join()}:${agentTitles}:${JSON.stringify(moreOpen)}`}
+                              editorMetadata={agentDeclaration}
+                              initialData={spec}
+                              data={spec}
+                              onChange={handleEdit}
+                              dataSourceStates={dataSources}
+                              componentRegistry={studioRegistry}
+                              contextParams={spec as ParamsMap}
+                            />
+                            </SectionContext.Provider>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-start gap-2.5 px-4 py-4 text-[12px] leading-relaxed text-muted-foreground">
+                            <div>
+                              This editor starts empty. The agent builds it for the chart you are looking at, one
+                              section per part of the chart, and reshapes it as the chart changes.
+                            </div>
+                            <button
+                              type="button"
+                              disabled={pending !== null}
+                              onClick={() => handleSend(TAILOR_REQUEST)}
+                              className="cursor-pointer rounded-md border border-border px-2 py-1 text-[11px] hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                            >
+                              Ask the agent to set it up
+                            </button>
+                          </div>
+                        )}
+                        {agentEditor.suggestions.length > 0 && (
+                          <div className="flex flex-col gap-1.5 border-t border-border px-3 py-3" data-testid="suggestions">
+                            <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-strong">
+                              Look at next
+                            </div>
+                            {agentEditor.suggestions.map(suggestion => (
+                              <button
+                                key={suggestion.label}
+                                type="button"
+                                disabled={pending !== null}
+                                title={suggestion.prompt}
+                                onClick={() => handleSend(suggestion.prompt)}
+                                className="cursor-pointer rounded-md border border-border px-2 py-1.5 text-left text-[12px] text-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                              >
+                                {suggestion.label}
+                                <span aria-hidden="true" className="float-right text-faint">→</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </RemoveControlContext.Provider>
+                </ModelChangedContext.Provider>
+              )}
             </div>
           </aside>
 

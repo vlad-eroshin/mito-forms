@@ -33,7 +33,7 @@ The app runs on <http://localhost:5183>.
 echo 'CHART_STUDIO_MODEL=fake' > apps/chart-studio/.env.local
 ```
 
-A stand-in model that understands mark names (`bar`, `line`, `area`, `point`), `heatmap`, and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
+A stand-in model that understands mark names (`bar`, `line`, `area`, `point`), `heatmap`, `control` (fills the agent editor), and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
 
 ### With a real model
 
@@ -65,7 +65,9 @@ The mark is one of point, bar, line, area or heatmap. A heatmap is Vega-Lite's `
 
 Switch the mark from bar to line and the panel reshapes itself. Nobody regenerated it — the conditions re-evaluated. A fieldset whose controls are all conditional disappears entirely when none of them applies.
 
-**The model owns the spec.** It decides what the chart should be. It does not author controls, and it never writes a predicate while you drag something.
+**The model owns the spec.** It decides what the chart should be. It never writes a predicate while you drag something.
+
+**The model authors a second editor, organised by the chart on screen.** The left column has two tabs. The *Full editor* is the declaration above: every built-in option under fixed headings, always. The *Agent editor* starts empty and holds what the model puts in it: one section per element of the current chart (X axis, Y axis, Colour, Size, the marks), each with the options for that element, plus two or three charts worth looking at next. The model composes it from a catalog of controls by name; the app checks it and builds a second mito-forms declaration from it. See [The agent editor](#the-agent-editor).
 
 **The model designs the filters.** Which columns are worth filtering depends on the dataset, so here the split goes the other way: the model picks the filters and lays out the panel, and the app only draws it. See [Filters](#filters).
 
@@ -141,6 +143,36 @@ The model designs the panel. The app fixes only the data model at `/filters`: `r
 Rows are filtered in the browser before they reach the chart, so the spec stays free of filter transforms and "Show spec" does not show the filters.
 
 The catalog's sample surface, with every component, renders at `/?a2ui`.
+
+## The agent editor
+
+`set_chart` takes two optional lists, `panel` and `suggestions`. Both are plain data:
+
+```json
+{
+  "panel": [
+    { "element": "x", "rows": [{ "use": "xField" }, { "use": "binX" }, { "use": "xScale" }, { "use": "xLabelAngle" }] },
+    { "element": "size", "rows": [{ "use": "sizeField" }, { "use": "sizeRangeMax" }, { "use": "sizeGrowth" }] },
+    { "element": "other", "title": "Legend text", "open": false, "rows": [
+      { "label": "Label size", "path": "config.legend.labelFontSize", "type": "slider", "min": 8, "max": 18, "step": 1 }
+    ] }
+  ],
+  "suggestions": [{ "label": "Weight by origin", "prompt": "Show average weight by origin as bars" }]
+}
+```
+
+- **Sections follow the chart.** A section is for one element: `chart`, `x`, `y`, `color`, `size`, `marks`, or `other` with a title of the model's own. The app titles it from the element and the column bound to it ("X axis · Horsepower"). Elements the chart lacks get no section, which is what keeps the editor scoped.
+- **The panel is the whole editor.** Each `set_chart` that carries one replaces what was there. A turn without one leaves the editor as it is.
+- **Rows come from a catalog.** `{"use": name}` names a control the app already has: one of the full editor's, or one from the option library (`src/controls/library.ts`), about thirty options the full editor does not carry, such as bubble size range and growth, label angle, number and date formats, grid lines, legend titles, point shape, line style and bar spacing. Each is authored once with its label, input, range and condition, so the model chooses controls and does not design them.
+- **Described rows are the escape hatch.** For anything the catalog lacks, the model gives a label, a dotted path under `mark`, `encoding` or `config`, and an input type (`slider`, `number`, `switch`, `select` with `options`, `text`). It becomes a field with a `dataPath`.
+- **Checks.** An unknown name, a malformed path or a described row aimed at chart structure (a channel's field, type, aggregate, bin or time unit) is left out, and the turn says why. A described row over a path the catalog already handles is swapped for that control. A control appears once. At most 8 sections of 20 rows.
+- **Conditions come from the app, not the model.** A catalog control keeps its own condition; a described one under `encoding.<channel>` shows only while that channel is in use. A section whose rows are all hidden disappears.
+- **When the model is not asked.** Changing the chart by hand runs no turn, so the app extends the editor by rule (`src/controls/panelBaseline.ts`): it adds the sections and rows the new chart calls for and takes nothing away. A note says so, and the model is told to replace it on its next turn.
+- **More options.** Each section first shows the options that shape the chart (column, grouping, aggregate, scale) and keeps the finishing ones (limits, label angle, formats, grid lines, legend text) behind a "More options" switch. Which is which is a list in the app (`ADVANCED` in `src/controls/panelBaseline.ts`), not the model's call. An option that you or the model has set stays in sight whatever the switch says, and described rows are never held back.
+- **Suggestions** are buttons under the sections. Pressing one sends its prompt as your next request.
+- **They are yours afterwards.** Rows carry the "set by model" dot until you change them. A row or a whole section can be taken out with the × that appears on hover, and the chart keeps its values. The editor is kept per dataset across reloads.
+
+The offline stand-in fills the editor when you type `control`.
 
 ## The agent contract
 

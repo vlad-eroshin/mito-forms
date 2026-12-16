@@ -1,4 +1,5 @@
 import type { AgentRequest, AgentResponse } from '../src/agent/protocol';
+import { baselineGroups } from '../src/controls/panelBaseline.js';
 import { toHeatmap } from '../src/spec/heatmap.js';
 
 /**
@@ -8,6 +9,7 @@ import { toHeatmap } from '../src/spec/heatmap.js';
  * It understands a handful of phrases and nothing else:
  *   "bar" / "line" / "area" / "point"  switch the mark
  *   "heatmap"                           lays the chart out as a heatmap
+ *   "control"                           fills the agent editor: a section per chart element, one of its own, and two suggestions
  *   "broken"                            sends a spec with an unknown field, then repairs it
  *   "hopeless"                          sends a broken spec even on the retry
  *   "filter"                            shows a filter panel for the first number and category columns
@@ -34,6 +36,40 @@ export function fakeModel(request: AgentRequest): AgentResponse {
   if (request.trigger) {
     return { ...base, text: 'The chart already works; no change needed.' };
   }
+  if (text.includes('control') || text.includes('agent editor')) {
+    const spec = { ...request.spec, mark: { ...request.spec.mark, strokeWidth: 2 } };
+    // The same sections the app builds by rule, plus the things only a model sends.
+    const panel: unknown[] = baselineGroups(spec).map(({ element, rows }, index) => ({
+      element,
+      ...(index > 2 ? { open: false } : {}),
+      rows: rows.map(use => ({ use })),
+    }));
+    panel.push({
+      element: 'other',
+      title: 'Legend text',
+      open: false,
+      rows: [
+        { label: 'Label size', path: 'config.legend.labelFontSize', type: 'slider', min: 8, max: 18, step: 1 },
+        // Described over a path an existing control handles: the app turns it into that control, already listed.
+        { label: 'Opacity', path: 'mark.opacity', type: 'slider', min: 0, max: 1, step: 0.05 },
+        // Turned down by the app: no such control.
+        { use: 'nonsense' },
+      ],
+    });
+    return {
+      ...base,
+      text: 'Set up the agent editor for this chart.',
+      setChart: {
+        spec,
+        overrides: [],
+        panel,
+        suggestions: [
+          { label: 'As bars', prompt: 'Make it a bar chart' },
+          { label: 'As a heatmap', prompt: 'Show it as a heatmap' },
+        ],
+      },
+    };
+  }
   if (text.includes('heatmap')) {
     return { ...base, text: 'Laid the chart out as a heatmap.', setChart: { spec: toHeatmap(request.spec), overrides: [] } };
   }
@@ -45,7 +81,7 @@ export function fakeModel(request: AgentRequest): AgentResponse {
       setChart: { spec: { ...request.spec, mark: { ...request.spec.mark, type: mark } }, overrides: [] },
     };
   }
-  return { ...base, text: 'The fake model only understands mark names, "heatmap", "filter", "broken" and "hopeless".' };
+  return { ...base, text: 'The fake model only understands mark names, "heatmap", "control", "filter", "broken" and "hopeless".' };
 }
 
 function fakeFilterMessages(request: AgentRequest, bad: boolean): unknown[] {

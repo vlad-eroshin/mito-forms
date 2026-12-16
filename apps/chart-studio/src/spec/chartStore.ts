@@ -1,4 +1,5 @@
 import type { FilterPanelState } from '../filters/filters';
+import { EMPTY_AGENT_EDITOR, type AgentEditorState } from '../controls/extraControls';
 import type { Spec } from './spec';
 
 /** The chart as saved in the browser: the spec and who last set what. */
@@ -86,12 +87,38 @@ export function saveFilters(datasetId: string, panel: FilterPanelState | null): 
   }
 }
 
+const controlsKey = (datasetId: string) => `chart-studio:controls:${datasetId}`;
+
+/** The agent editor (its rows and its suggestions) is kept per dataset, with the chart it was made for. */
+export function loadAgentEditor(datasetId: string): AgentEditorState {
+  try {
+    const saved = JSON.parse(localStorage.getItem(controlsKey(datasetId)) ?? 'null') as Partial<AgentEditorState> | null;
+    if (!saved || !Array.isArray(saved.groups)) return EMPTY_AGENT_EDITOR;
+    return {
+      groups: saved.groups.filter(g => g && typeof g.element === 'string' && Array.isArray(g.rows)),
+      suggestions: Array.isArray(saved.suggestions) ? saved.suggestions : [],
+      ...(saved.byApp ? { byApp: true } : {}),
+    };
+  } catch {
+    return EMPTY_AGENT_EDITOR;
+  }
+}
+
+export function saveAgentEditor(datasetId: string, editor: AgentEditorState): void {
+  try {
+    if (editor.groups.length + editor.suggestions.length > 0) localStorage.setItem(controlsKey(datasetId), JSON.stringify(editor));
+    else localStorage.removeItem(controlsKey(datasetId));
+  } catch {
+    // Without storage the agent editor simply does not survive a reload.
+  }
+}
+
 /**
- * Forget everything kept for one dataset: its chart, its conversation, its filters and the note
+ * Forget everything kept for one dataset: its chart, its conversation, its filters, its agent editor and the note
  * that the agent already suggested a starting chart. The next time it opens is a first time.
  */
 export function forgetDataset(datasetId: string): void {
-  for (const kind of ['chart', 'suggested', 'filters', 'turns']) {
+  for (const kind of ['chart', 'suggested', 'filters', 'turns', 'controls']) {
     localStorage.removeItem(`chart-studio:${kind}:${datasetId}`);
   }
 }

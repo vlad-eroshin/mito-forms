@@ -31,6 +31,10 @@ export type TurnContext = {
   /** The filter panel's data model, when one is showing. */
   filters?: FilterModel;
   filterOrigins?: ('model' | 'user')[];
+  /** The agent editor as it stands, and the full editor's controls it can draw on. */
+  panel?: AgentRequest['panel'];
+  panelCatalog?: AgentRequest['panelCatalog'];
+  panelByApp?: boolean;
   /**
    * The chart as it is right now. A turn takes seconds and the person can keep editing meanwhile,
    * so hand edits are enforced against this, not against what was sent.
@@ -43,6 +47,9 @@ export type TurnResult = {
   spec?: Spec;
   /** Hand-edited paths whose values are now the model's, so they stop counting as hand edits. */
   releasedPaths?: string[];
+  /** The agent editor the model sent, still unchecked; absent when it sent none. */
+  proposedPanel?: unknown[];
+  proposedSuggestions?: unknown[];
   /** A filter panel that passed every check, to show in place of any earlier one. */
   filterPanel?: FilterPanelState;
 };
@@ -157,6 +164,9 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
     turns: summarizeTurns(context.turns),
     message,
     trigger: context.trigger,
+    panel: context.panel,
+    panelCatalog: context.panelCatalog,
+    panelByApp: context.panelByApp,
   };
 
   const finish = async (
@@ -171,7 +181,9 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
       return { turn: { ...base, assistant: '', outcome: 'superseded', model: reply.model } };
     }
     const turn: Turn = { ...base, assistant: reply.text, outcome, errors, model: reply.model, ...result.turn };
-    return turn.outcome === 'chart_rejected' ? { turn } : { turn, spec: result.spec, releasedPaths: result.released };
+    return turn.outcome === 'chart_rejected'
+      ? { turn }
+      : { turn, spec: result.spec, releasedPaths: result.released, proposedPanel: call.panel, proposedSuggestions: call.suggestions };
   };
 
   /** The filter half of a turn: check the panel, give the model one repair, and report. */
@@ -245,7 +257,12 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
     if (secondCheck.ok && second.setChart) {
       return finish(
         secondCheck.spec,
-        second.setChart,
+        // A repair that says nothing about the agent editor keeps what was proposed the first time.
+        {
+          ...second.setChart,
+          panel: second.setChart.panel ?? first.setChart.panel,
+          suggestions: second.setChart.suggestions ?? first.setChart.suggestions,
+        },
         { ...second, text: second.text || first.text },
         'chart_repaired',
         firstCheck.errors
