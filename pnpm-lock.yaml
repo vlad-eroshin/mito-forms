@@ -168,8 +168,8 @@ importers:
         specifier: ^0.2.2
         version: 0.2.2(@fortawesome/fontawesome-svg-core@6.7.2)(react@19.1.0)
       '@mito-forms/core':
-        specifier: ^0.2.23-beta
-        version: 0.2.23-beta(typescript@5.8.3)
+        specifier: workspace:^
+        version: link:../core
       bulma:
         specifier: ^1.0.3
         version: 1.0.4
@@ -470,8 +470,8 @@ importers:
         specifier: ^5.1.1
         version: 5.9.2(@sinclair/typebox@0.27.8)(ajv-formats@2.1.1(ajv@8.17.1))(ajv@8.17.1)(react-hook-form@7.93.0(@types/react@19.1.2)(react@19.1.0))(zod@4.6.7)
       '@mito-forms/core':
-        specifier: ^0.2.23-beta
-        version: 0.2.23-beta(typescript@5.8.3)
+        specifier: workspace:^
+        version: link:../core
       '@radix-ui/react-accordion':
         specifier: ^1.2.1
         version: 1.3.4(@types/react-dom@19.1.2(@types/react@19.1.2))(@types/react@19.1.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
@@ -1544,9 +1544,6 @@ packages:
     peerDependencies:
       '@types/react': '>=16'
       react: '>=16'
-
-  '@mito-forms/core@0.2.23-beta':
-    resolution: {integrity: sha512-IYAjsLNn0DR9MrvgMzKLGkM8lhe0erwa0/U8cIZ2VArofDBpcsMbq5aXR286hOOndNWL8TpV0KSWonP1665fNg==}
 
   '@modelcontextprotocol/sdk@1.32.2':
     resolution: {integrity: sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw==}
@@ -8257,19 +8254,6 @@ snapshots:
       '@types/mdx': 2.0.13
       '@types/react': 19.1.2
       react: 19.1.0
-
-  '@mito-forms/core@0.2.23-beta(typescript@5.8.3)':
-    dependencies:
-      '@fortawesome/fontawesome-svg-core': 6.7.2
-      '@fortawesome/free-solid-svg-icons': 6.7.2
-      jmespath: 0.16.0
-      ramda: 0.30.1
-      react: 19.1.0
-      react-dom: 19.1.0(react@19.1.0)
-      react-intl: 7.1.6(react@19.1.0)(typescript@5.8.3)
-      uuid-by-string: 4.0.0
-    transitivePeerDependencies:
-      - typescript
 
   '@modelcontextprotocol/sdk@1.32.2(zod@3.25.76)':
     dependencies:
