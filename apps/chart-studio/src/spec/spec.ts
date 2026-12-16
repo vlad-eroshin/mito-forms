@@ -56,16 +56,16 @@ const THEME = {
   background: 'transparent',
   view: { stroke: null },
   axis: {
-    labelColor: '#5A7187',
-    titleColor: '#2C4258',
+    labelColor: '#71717A',
+    titleColor: '#3F3F46',
     titleFontWeight: 500,
     labelFontSize: 11,
     titleFontSize: 11,
-    gridColor: '#EAF1F8',
-    domainColor: '#C5D8EC',
-    tickColor: '#C5D8EC',
+    gridColor: '#F1F1F3',
+    domainColor: '#D4D4D8',
+    tickColor: '#D4D4D8',
   },
-  legend: { labelColor: '#2C4258', titleColor: '#2C4258', titleFontWeight: 500 },
+  legend: { labelColor: '#3F3F46', titleColor: '#3F3F46', titleFontWeight: 500 },
 };
 
 /** Pixel size of the area the chart is drawn in. */

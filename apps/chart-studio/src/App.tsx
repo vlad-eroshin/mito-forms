@@ -813,7 +813,7 @@ export function App() {
                 className="flex-none overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(11,34,56,0.04)]"
                 data-testid="filters"
               >
-                <div className="flex items-center gap-2 bg-muted px-3 py-1.5">
+                <div className="flex items-center gap-2 px-3 py-2">
                   <button
                     type="button"
                     aria-expanded={filtersOpen}
