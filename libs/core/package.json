@@ -1,7 +1,7 @@
 {
   "name": "@mito-forms/core",
-  "version": "0.2.23-beta",
-  "description": "Framework-agnostic runtime that renders UI from declarative JSON metadata \u2014 component registry, conditional logic, and data binding.",
+  "version": "0.3.0-beta",
+  "description": "Framework-agnostic runtime that renders UI from declarative JSON metadata — component registry, conditional logic, and data binding.",
   "keywords": [
     "react",
     "typescript",
@@ -39,7 +39,7 @@
     "lint": "eslint ./src --ext .ts,.tsx,.js,.jsx",
     "lint:fix": "eslint ./src --ext .ts,.tsx,.js,.jsx --fix",
     "format": "prettier './**/*.{js,jsx,ts,tsx,css,md,json}' --write",
-    "clean": "rm -rf dist node_modules package-lock.json && echo '\u2705 Project cleaned. Run npm install or yarn install.'",
+    "clean": "rm -rf dist node_modules package-lock.json && echo '✅ Project cleaned. Run npm install or yarn install.'",
     "build:beforePublish": "tsc --project ./tsconfig.json --outDir ./dist",
     "publish:core": "pnpm run build:beforePublish && pnpm publish --access public"
   },
