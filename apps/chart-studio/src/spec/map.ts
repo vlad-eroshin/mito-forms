@@ -1,5 +1,5 @@
 import type { ColumnSchema, Row } from '../data/schema';
-import { regionId, type GeoKind } from '../data/geo';
+import { regionId, type GeoKind } from '../data/geo.js';
 import type { ChannelDef, Spec } from './spec';
 
 /**
