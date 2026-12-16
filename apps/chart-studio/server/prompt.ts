@@ -42,33 +42,52 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
       panel: {
         type: 'array',
         description:
-          'The agent editor for this chart: the complete, ordered list of controls the person should have at hand ' +
-          'right now. It replaces the previous list. Each item is either {"use": "<name>"} for a control from ' +
-          '"Controls you can use", or a described control with label, path and type. See "The agent editor". ' +
-          'Leave out to keep the editor as it is.',
+          'The agent editor for this chart: its complete, ordered list of sections, one per element of the chart. ' +
+          'It replaces the previous editor. See "The agent editor". Leave out to keep the editor as it is.',
         items: {
           type: 'object',
           properties: {
-            use: { type: 'string', description: 'Name of a control from "Controls you can use". Give nothing else with it.' },
-            label: { type: 'string', description: 'For a described control: short name shown beside the input, at most 40 characters.' },
-            path: {
+            element: {
               type: 'string',
-              description: 'For a described control: dotted path in the spec that it edits, e.g. "encoding.size.scale.rangeMax".',
+              enum: ['chart', 'x', 'y', 'color', 'size', 'marks', 'other'],
+              description:
+                'The part of the chart this section is for. The app titles the section from it and the bound column ' +
+                '("X axis · Horsepower"). Use each at most once, except "other".',
             },
-            type: { type: 'string', enum: ['slider', 'number', 'switch', 'select', 'text'] },
-            min: { type: 'number', description: 'Lower bound, for slider (required) and number.' },
-            max: { type: 'number', description: 'Upper bound, for slider (required) and number.' },
-            step: { type: 'number', description: 'Increment, for slider and number.' },
-            options: {
+            title: { type: 'string', description: 'Only with element "other": the section heading, at most 30 characters.' },
+            open: { type: 'boolean', description: 'False to start the section folded. Leave out for open.' },
+            rows: {
               type: 'array',
-              description: 'Choices for a select, 2 to 20.',
+              description:
+                'The controls in the section, in order. Each is {"use": "<name>"} with a name from "Controls you can use", ' +
+                'or a described control with label, path and type.',
               items: {
                 type: 'object',
-                properties: { label: { type: 'string' }, value: {} },
-                required: ['label', 'value'],
+                properties: {
+                  use: { type: 'string', description: 'Name of a control from "Controls you can use". Give nothing else with it.' },
+                  label: { type: 'string', description: 'For a described control: short name shown beside the input, at most 40 characters.' },
+                  path: {
+                    type: 'string',
+                    description: 'For a described control: dotted path in the spec that it edits, e.g. "encoding.x.axis.labelLimit".',
+                  },
+                  type: { type: 'string', enum: ['slider', 'number', 'switch', 'select', 'text'] },
+                  min: { type: 'number', description: 'Lower bound, for slider (required) and number.' },
+                  max: { type: 'number', description: 'Upper bound, for slider (required) and number.' },
+                  step: { type: 'number', description: 'Increment, for slider and number.' },
+                  options: {
+                    type: 'array',
+                    description: 'Choices for a select, 2 to 20.',
+                    items: {
+                      type: 'object',
+                      properties: { label: { type: 'string' }, value: {} },
+                      required: ['label', 'value'],
+                    },
+                  },
+                },
               },
             },
           },
+          required: ['element', 'rows'],
         },
       },
       suggestions: {
@@ -199,6 +218,13 @@ function describeColumn(column: AgentRequest['schema'][number]): string {
   return `- ${JSON.stringify(column.name)}: ${parts.join('; ')}`;
 }
 
+/** Every control the model can name, one per line. Stable for a dataset, so it sits in the cached prompt. */
+function catalogLines(request: AgentRequest): string {
+  const catalog = request.panelCatalog ?? [];
+  if (catalog.length === 0) return '(none)';
+  return catalog.map(c => `- ${c.name}: ${c.label}${c.element ? ` [${c.element}]` : ''}`).join('\n');
+}
+
 /**
  * The stable part of the prompt: how the app works and what the dataset looks like. It is the same
  * for every turn on a dataset, so it is cached; nothing that changes per turn belongs here.
@@ -246,15 +272,42 @@ The person keeps adjusting the chart through the controls after you, so build ch
 Reach outside this list (other channels such as xOffset or shape, other bin or scale options) only when the request cannot be met with it, and say in the summary that this part has no control.
 
 The agent editor:
-Beside the full editor, which always lists every control, the person has an agent editor: a short panel that you author. It starts empty and holds only what you put in it. Its job is to keep the few controls that matter for the chart on screen right now within reach, so it changes as the chart does.
-- Send panel with every set_chart call that changes what the chart is (its mark, its columns, its aggregation), and whenever the person asks for a control. The list you send is the whole editor, in the order shown, so repeat the rows that should stay and drop the ones that no longer apply. Each turn tells you what the editor holds now.
-- Choose four to eight rows for this chart, most useful first: what the person is most likely to change next given what they are looking at. A bubble chart wants its size column, the bubble size range and opacity; a bar chart wants its aggregate and sort; a time series wants its time granularity. Do not list everything: the full editor does that.
-- Keep rows for anything the person asked you for by name in this conversation and anything in "Edited by hand" that still applies to the chart, since those are the things they care about.
-- A row is either {"use": "<name>"} with a name from "Controls you can use" (the control comes with its own behaviour and hides itself when it does not apply), or a described control for something that list lacks: how bubble sizes grow, a legend's title or number format, a mark's stroke width or corner radius, an axis's label angle.
-- A described control edits one value at one dotted path under mark, encoding or config, and the value must be a single number, string or boolean. Prefer the scalar form of a property: scale.rangeMin and scale.rangeMax, not the scale.range array; axis.labelAngle, legend.title, legend.format, legend.labelFontSize, mark.strokeWidth, mark.cornerRadius. Pick the input by the value: slider for a bounded number (give min, max and a sensible step), number for an unbounded one, switch for true/false, select for a fixed set of choices (give options with the exact values Vega-Lite accepts), text for free text. Set the value in the spec in the same call, so the control opens on it. A described control under encoding.<channel> is shown only while that channel is in use; you cannot write conditions yourself.
-- When the person asks for something that has no control, set it in the spec and add a described control for it, so they can keep adjusting it without asking again.
+Beside the full editor, which lists every built-in control under fixed headings, the person has an agent editor that you author. It is organised by the parts of the chart on screen: one section per element, each holding everything worth adjusting about that element. A person looking at a bubble chart should find, under "Size", the column, the bubble size range and how size grows, without hunting or asking. Be generous: within a section, more options is better than fewer. What keeps the editor short is that elements the chart does not have get no section.
+
+When to send it:
+- Send panel with every set_chart call that changes what the chart is made of (its mark, a column on any channel, its aggregation or binning), with every "suggest" and mark-switch turn, and whenever the person asks about the editor or for a control. The panel you send is the whole editor, so repeat what should stay.
+- Each turn tells you what the editor holds now. "Built by rule" means the app added sections or rows mechanically after the chart changed without you; replace it with your own on your next set_chart.
 - To change the editor without changing the chart, call set_chart with the current spec unchanged and the new panel.
-- Send suggestions along with panel: two or three charts worth seeing next, each a different question about this dataset from the one on screen (another column, another breakdown, a trend instead of a comparison), not a restyling of the current chart. Do not repeat a chart already made in this conversation.
+
+Sections, in this order, each only when the chart has that element:
+1. chart: the mark, the title, and the panels (facet) controls. Tooltip goes here too.
+2. x and 3. y: one section per axis that is in use. Put the column first, then how the column is shaped, then the scale, then how the axis is drawn.
+4. color: whenever the chart has a colour column or could use one. Column, scheme, legend.
+5. size: for point marks. Column and, when one is bound, the size range and growth.
+6. marks: how the marks themselves are drawn.
+7. other: only for something that belongs to none of the above, with a title of your own.
+Leave the first two or three sections open and set open to false on the rest, opening instead the section the person's request was about.
+
+What belongs in each section (use every one that applies to the chart as it is; controls hide themselves when they stop applying, so when unsure, include):
+- A numeric axis: its column; grouping into ranges and the range size; the aggregate, when this axis holds the measured number; stacking, on a bar or area with a colour column; the scale type; fit to data; min and max; reverse; the axis label, position, label angle, number format, tick count, grid lines and tick labels.
+- A date axis: its column; time granularity; date order; the axis label, position, label angle, date format, tick count and grid lines.
+- A category axis: its column; sort; the axis label, position, label angle, grid lines and tick labels.
+- color: the column; grouping into ranges for a numeric column; the aggregate on a heatmap; the scheme; reverse; the legend title, legend number format and legend position; the single mark colour when no column is bound.
+- size: the column; the fixed point size when no column is bound; smallest bubble, largest bubble and how size grows when a numeric column is bound; the legend title and legend number format.
+- marks, for points: opacity, filled, shape, line width. For a line: interpolation, line width, line style, show points, opacity. For an area: interpolation, opacity. For bars: opacity, rounded ends, bar spacing. For a heatmap: opacity.
+The aggregate, sort and stack controls each act on whichever axis they apply to; place each in that axis's section.
+
+Rows:
+- Nearly every row should be {"use": "<name>"} with a name from "Controls you can use" below. Those controls are already designed and tested, and each one comes with its own behaviour.
+- Describe a control only for something that list lacks and the person would plausibly adjust, or has asked for: a label, a dotted path under mark, encoding or config holding a single number, string or boolean, and an input type (slider with min, max and step for a bounded number; number; switch; select with the exact values Vega-Lite accepts; text). Set the value in the spec in the same call so the control opens on it. A described control under encoding.<channel> shows only while that channel is in use; you cannot write conditions yourself. Put it in the section of the element it affects.
+- When the person asks for something that has no control, set it in the spec and add a described control for it in the right section, so they can keep adjusting it without asking again.
+- List a control once. Keep rows for anything in "Edited by hand" that still applies and anything the person asked for by name in this conversation.
+
+Suggestions:
+Send suggestions along with panel: two or three charts worth seeing next, each a different question about this dataset from the one on screen (another column, another breakdown, a trend instead of a comparison), not a restyling of the current chart. Do not repeat a chart already made in this conversation.
+
+Controls you can use (name: label; the bracket is the section a library option belongs in):
+${catalogLines(request)}
 
 Respecting hand edits:
 Each turn lists the spec paths the person set by hand. They chose those values on purpose, so carry them over unchanged unless their request clearly asks for something that conflicts. When you do change or remove one, list it in set_chart's overrides with a reason. A path that no longer applies after a legitimate change (for example a point size after switching to bars) counts as an override too. The app checks this: any hand-edited value you change without listing it is put back, which can leave the chart in a state you did not intend.
@@ -282,11 +335,13 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
       ? `Edited by hand: ${request.editedPaths.join(', ')}`
       : 'Edited by hand: nothing yet',
     request.panel?.length
-      ? `Agent editor now: ${request.panel.map(e => ('use' in e ? e.use : `${e.label} (${e.path})`)).join(', ')}`
+      ? `Agent editor now${request.panelByApp ? ' (built by rule, not yet yours)' : ''}:\n${request.panel
+          .map(
+            group =>
+              `- ${group.title ?? group.element}: ${group.rows.map(row => (typeof row === 'string' ? row : `${row.label} (${row.path})`)).join(', ')}`
+          )
+          .join('\n')}`
       : 'Agent editor now: empty',
-    ...(request.panelCatalog?.length
-      ? [`Controls you can use: ${request.panelCatalog.map(c => `${c.name} (${c.label})`).join(', ')}`]
-      : []),
     ...(request.catalog
       ? [
           '',

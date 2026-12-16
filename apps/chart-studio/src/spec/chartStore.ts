@@ -93,10 +93,11 @@ const controlsKey = (datasetId: string) => `chart-studio:controls:${datasetId}`;
 export function loadAgentEditor(datasetId: string): AgentEditorState {
   try {
     const saved = JSON.parse(localStorage.getItem(controlsKey(datasetId)) ?? 'null') as Partial<AgentEditorState> | null;
-    if (!saved || !Array.isArray(saved.entries)) return EMPTY_AGENT_EDITOR;
+    if (!saved || !Array.isArray(saved.groups)) return EMPTY_AGENT_EDITOR;
     return {
-      entries: saved.entries.filter(e => e && (typeof (e as { use?: unknown }).use === 'string' || typeof (e as { path?: unknown }).path === 'string')),
+      groups: saved.groups.filter(g => g && typeof g.element === 'string' && Array.isArray(g.rows)),
       suggestions: Array.isArray(saved.suggestions) ? saved.suggestions : [],
+      ...(saved.byApp ? { byApp: true } : {}),
     };
   } catch {
     return EMPTY_AGENT_EDITOR;
@@ -105,7 +106,7 @@ export function loadAgentEditor(datasetId: string): AgentEditorState {
 
 export function saveAgentEditor(datasetId: string, editor: AgentEditorState): void {
   try {
-    if (editor.entries.length + editor.suggestions.length > 0) localStorage.setItem(controlsKey(datasetId), JSON.stringify(editor));
+    if (editor.groups.length + editor.suggestions.length > 0) localStorage.setItem(controlsKey(datasetId), JSON.stringify(editor));
     else localStorage.removeItem(controlsKey(datasetId));
   } catch {
     // Without storage the agent editor simply does not survive a reload.

@@ -34,6 +34,7 @@ export type TurnContext = {
   /** The agent editor as it stands, and the full editor's controls it can draw on. */
   panel?: AgentRequest['panel'];
   panelCatalog?: AgentRequest['panelCatalog'];
+  panelByApp?: boolean;
   /**
    * The chart as it is right now. A turn takes seconds and the person can keep editing meanwhile,
    * so hand edits are enforced against this, not against what was sent.
@@ -165,6 +166,7 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
     trigger: context.trigger,
     panel: context.panel,
     panelCatalog: context.panelCatalog,
+    panelByApp: context.panelByApp,
   };
 
   const finish = async (

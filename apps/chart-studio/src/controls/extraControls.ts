@@ -1,6 +1,7 @@
 import { readFieldValue, writeFieldValue, type InputField, type InputOption } from '@mito-forms/core';
 import type { Spec } from '../spec/spec';
 import type { Control } from './controls';
+import { baselineGroups, ELEMENTS, elementTitle, type Element } from './panelBaseline';
 
 /**
  * A control the agent described for its editor: plain data, kept per dataset. It names a place in the
@@ -19,7 +20,6 @@ export type ExtraControl = {
 };
 
 export const EXTRA_FIELDSET = 'agent';
-export const MAX_EXTRA_CONTROLS = 12;
 
 const PATH = /^(mark|encoding|config)(\.[A-Za-z][A-Za-z0-9]*){1,5}$/;
 const TYPES = ['slider', 'number', 'switch', 'select', 'text'];
@@ -66,56 +66,141 @@ export function checkExtraControl(candidate: unknown, builtInPaths: string[]): E
 }
 
 /**
- * One row of the agent editor. The model either points at a control the full editor already has
- * (`use`, by name, which brings that control's own logic and conditions with it) or describes a
- * new one over a spec path.
+ * One row of the agent editor. The model either names a control the app already has (`use`: one of
+ * the full editor's, or one from the option library, which brings its logic and conditions with
+ * it) or describes a new one over a spec path.
  */
-export type PanelEntry = { use: string } | ExtraControl;
+export type PanelRow = { use: string } | ExtraControl;
+/** A section of the agent editor: the options for one element of the chart. */
+export type PanelGroup = {
+  element: Element;
+  /** Only for `other`, which has no name of its own. */
+  title?: string;
+  /** False when the section should start folded. */
+  open?: boolean;
+  rows: PanelRow[];
+};
 /** A chart worth looking at next: a short label and the request that makes it. */
 export type Suggestion = { label: string; prompt: string };
 /** Everything the agent editor shows, kept per dataset. */
-export type AgentEditorState = { entries: PanelEntry[]; suggestions: Suggestion[] };
-export const EMPTY_AGENT_EDITOR: AgentEditorState = { entries: [], suggestions: [] };
+export type AgentEditorState = {
+  groups: PanelGroup[];
+  suggestions: Suggestion[];
+  /** True when the app built the groups by rule because the model had not spoken for this chart. */
+  byApp?: boolean;
+};
+export const EMPTY_AGENT_EDITOR: AgentEditorState = { groups: [], suggestions: [] };
 
-export const isUse = (entry: PanelEntry): entry is { use: string } => 'use' in entry;
-export const entryName = (entry: PanelEntry) => (isUse(entry) ? entry.use : extraControlName(entry.path));
-export const entryLabel = (entry: PanelEntry, builtIn: Control[]) =>
-  isUse(entry) ? String(builtIn.find(c => c.name === entry.use)?.field.label ?? entry.use) : entry.label;
+export const MAX_GROUPS = 8;
+export const MAX_ROWS_PER_GROUP = 20;
+
+export const isUse = (row: PanelRow): row is { use: string } => 'use' in row;
+export const rowName = (row: PanelRow) => (isUse(row) ? row.use : extraControlName(row.path));
+/** Stable id of a group: its element, or its title for the groups the model named itself. */
+export const groupKey = (group: PanelGroup) => (group.element === 'other' ? `other:${group.title ?? ''}` : group.element);
+export const groupTitle = (group: PanelGroup, spec: Spec) =>
+  group.element === 'other' && group.title ? group.title : elementTitle(group.element, spec);
 
 /**
- * Check the panel a turn proposed. The model sends the whole panel each time, so the result
+ * Check the editor a turn proposed. The model sends the whole editor each time, so the result
  * replaces what was there. Anything that fails a check is left out and named.
+ *
+ * `catalog` is every control that can be used by name: the full editor's and the library's.
  */
 export function resolvePanel(
   proposed: unknown,
-  builtIn: Control[],
+  catalog: Control[],
   spec: Spec
-): { entries: PanelEntry[]; rejected: string[] } {
-  const entries: PanelEntry[] = [];
+): { groups: PanelGroup[]; rejected: string[] } {
+  const groups: PanelGroup[] = [];
   const rejected: string[] = [];
-  const add = (entry: PanelEntry, label: string) => {
-    if (entries.some(e => entryName(e) === entryName(entry))) return;
-    if (entries.length >= MAX_EXTRA_CONTROLS) rejected.push(`${label}: the agent editor holds at most ${MAX_EXTRA_CONTROLS} controls.`);
-    else entries.push(entry);
-  };
-  for (const candidate of Array.isArray(proposed) ? proposed : []) {
-    const c = (candidate ?? {}) as Record<string, unknown>;
-    if (typeof c.use === 'string') {
-      if (builtIn.some(b => b.name === c.use)) add({ use: c.use }, c.use);
-      else rejected.push(`${c.use}: the full editor has no control by that name.`);
-      continue;
+  const taken = new Set<string>();
+  const list = Array.isArray(proposed) ? proposed : [];
+  // A flat list of rows, with no groups, is read as one group.
+  const flat = list.length > 0 && list.every(item => item && !Array.isArray((item as { rows?: unknown }).rows));
+  const sections = flat ? [{ element: 'other', title: 'For this chart', rows: list }] : list;
+
+  for (const candidate of sections) {
+    const g = (candidate ?? {}) as Record<string, unknown>;
+    const element = (ELEMENTS as readonly string[]).includes(String(g.element)) ? (g.element as Element) : 'other';
+    const title = typeof g.title === 'string' && g.title.trim() ? g.title.trim().slice(0, 30) : undefined;
+    const key = groupKey({ element, title, rows: [] });
+    let group = groups.find(existing => groupKey(existing) === key);
+    if (!group) {
+      if (groups.length >= MAX_GROUPS) {
+        rejected.push(`${title ?? element}: the agent editor holds at most ${MAX_GROUPS} sections.`);
+        continue;
+      }
+      group = { element, ...(title && element === 'other' ? { title } : {}), ...(g.open === false ? { open: false } : {}), rows: [] };
+      groups.push(group);
     }
-    // A described control over a path the full editor already handles becomes that control.
-    const same = builtIn.find(b => b.path(spec) === c.path);
-    if (same) {
-      add({ use: same.name }, same.name);
-      continue;
+    const add = (row: PanelRow, label: string) => {
+      // A control appears once: the first section that lists it keeps it.
+      if (taken.has(rowName(row))) return;
+      if (group.rows.length >= MAX_ROWS_PER_GROUP) {
+        rejected.push(`${label}: a section holds at most ${MAX_ROWS_PER_GROUP} controls.`);
+        return;
+      }
+      taken.add(rowName(row));
+      group.rows.push(row);
+    };
+    for (const item of Array.isArray(g.rows) ? g.rows : []) {
+      const c = (item ?? {}) as Record<string, unknown>;
+      const name = typeof item === 'string' ? item : c.use;
+      if (typeof name === 'string') {
+        if (catalog.some(b => b.name === name)) add({ use: name }, name);
+        else rejected.push(`${name}: there is no control by that name.`);
+        continue;
+      }
+      // A described control over a path an existing control handles becomes that control.
+      const same = catalog.find(b => b.path(spec) === c.path);
+      if (same) {
+        add({ use: same.name }, same.name);
+        continue;
+      }
+      const checked = checkExtraControl(item, []);
+      if (typeof checked === 'string') rejected.push(checked);
+      else add(checked, checked.label);
     }
-    const checked = checkExtraControl(candidate, []);
-    if (typeof checked === 'string') rejected.push(checked);
-    else add(checked, checked.label);
   }
-  return { entries, rejected };
+  return { groups: groups.filter(group => group.rows.length > 0), rejected };
+}
+
+/** The editor the app builds by rule for this chart. See `baselineGroups`. */
+export function baselinePanel(spec: Spec, catalog: Control[]): PanelGroup[] {
+  return baselineGroups(spec)
+    .map(({ element, rows }, index) => ({
+      element,
+      // The first sections are what a person reaches for; the rest wait folded.
+      ...(index > 2 ? { open: false } : {}),
+      rows: rows.filter(name => catalog.some(c => c.name === name)).map(name => ({ use: name })),
+    }))
+    .filter(group => group.rows.length > 0);
+}
+
+/**
+ * Bring an editor up to date with a chart it was not built for, without taking anything away:
+ * sections the chart now calls for are added, and existing sections gain the rows the rule would
+ * give them. What the model chose, described or ordered stays as it is.
+ */
+export function extendPanel(groups: PanelGroup[], spec: Spec, catalog: Control[]): { groups: PanelGroup[]; changed: boolean } {
+  const taken = new Set(groups.flatMap(group => group.rows.map(rowName)));
+  let changed = false;
+  const next = groups.map(group => ({ ...group, rows: [...group.rows] }));
+  for (const baseline of baselinePanel(spec, catalog)) {
+    const missing = baseline.rows.filter(row => !taken.has(rowName(row)));
+    if (missing.length === 0) continue;
+    missing.forEach(row => taken.add(rowName(row)));
+    changed = true;
+    const existing = next.find(group => group.element === baseline.element);
+    if (existing) existing.rows.push(...missing);
+    else {
+      // A new section goes before the model's own "other" sections, which close the editor.
+      const at = next.findIndex(group => group.element === 'other');
+      next.splice(at < 0 ? next.length : at, 0, { element: baseline.element, rows: missing });
+    }
+  }
+  return { groups: changed ? next : groups, changed };
 }
 
 /** Up to three suggestions, each with a label and a request. Anything else is dropped. */
@@ -129,14 +214,22 @@ export function checkSuggestions(proposed: unknown): Suggestion[] {
     .slice(0, 3);
 }
 
-/** The agent editor's rows as controls, in the model's order, all in one section. */
-export function buildPanelControls(entries: PanelEntry[], builtIn: Control[]): Control[] {
-  return entries.flatMap(entry => {
-    if (!isUse(entry)) return buildExtraControls([entry]);
-    const control = builtIn.find(c => c.name === entry.use);
-    return control ? [{ ...control, fieldset: EXTRA_FIELDSET }] : [];
-  });
+/** Fieldset name of the agent editor's n-th section. */
+export const groupFieldset = (index: number) => `group${index}`;
+
+/** The agent editor's rows as controls, each in its section's fieldset, in the order given. */
+export function buildPanelControls(groups: PanelGroup[], catalog: Control[]): Control[] {
+  return groups.flatMap((group, index) =>
+    group.rows.flatMap(row => {
+      const control = isUse(row) ? catalog.find(c => c.name === row.use) : buildExtraControls([row])[0];
+      return control ? [{ ...control, fieldset: groupFieldset(index) }] : [];
+    })
+  );
 }
+
+/** The label a row is shown with. */
+export const rowLabel = (row: PanelRow, catalog: Control[]) =>
+  isUse(row) ? String(catalog.find(c => c.name === row.use)?.field.label ?? row.use) : row.label;
 
 export const extraControlName = (path: string) => `extra:${path}`;
 

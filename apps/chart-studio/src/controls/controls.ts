@@ -39,7 +39,7 @@ export type Control = {
 type CustomControl = Omit<Control, 'declared'>;
 
 /** A control whose field declares its own place in the spec. Nothing here is code. */
-function declared(def: {
+export function declared(def: {
   name: string;
   fieldset: string;
   render?: string;
@@ -55,7 +55,7 @@ function declared(def: {
   };
 }
 
-const custom = (control: CustomControl): Control => ({ ...control, declared: false });
+export const custom = (control: CustomControl): Control => ({ ...control, declared: false });
 
 /** `collapsed` sections start folded: the options people reach for less often. */
 export type ControlFieldset = { name: string; title: string; collapsed?: boolean };
@@ -63,15 +63,13 @@ export type ControlFieldset = { name: string; title: string; collapsed?: boolean
 export const FIELDSETS: ControlFieldset[] = [
   { name: 'chart', title: 'Chart' },
   { name: 'shape', title: 'Data shaping' },
-  // Controls the agent added for this dataset. Empty, and so not drawn, until it adds one.
-  { name: 'agent', title: 'For this chart' },
   { name: 'mark', title: 'Mark', collapsed: true },
   { name: 'axes', title: 'Axes', collapsed: true },
   { name: 'tooltip', title: 'Tooltip', collapsed: true },
   { name: 'look', title: 'Appearance', collapsed: true },
 ];
 
-const NONE = '__none__';
+export const NONE = '__none__';
 const COUNT = '__count__';
 
 /** Id of the data source holding the dataset's column schema. The app supplies it per dataset. */
@@ -102,10 +100,10 @@ function columnOptions(leading: InputOption[] = []): DataSourceBinding[] {
 const X = '_CONTEXT.encoding.x';
 const Y = '_CONTEXT.encoding.y';
 const MARK = '_CONTEXT.mark.type';
-const oneOf = (expr: string, values: string[]) => `contains(\`${JSON.stringify(values)}\`, ${expr})`;
+export const oneOf = (expr: string, values: string[]) => `contains(\`${JSON.stringify(values)}\`, ${expr})`;
 /** The JMESPath library reads a bare `!a.b` as `(!a).b`, which is always null; the brackets are required. */
-const not = (expr: string) => `!(${expr})`;
-const isQuantitative = (channel: string) => `${channel}.type == 'quantitative'`;
+export const not = (expr: string) => `!(${expr})`;
+export const isQuantitative = (channel: string) => `${channel}.type == 'quantitative'`;
 const isDiscrete = (channel: string) => oneOf(`${channel}.type`, ['nominal', 'ordinal', 'temporal']);
 
 export const CONDITIONS = {
@@ -146,11 +144,11 @@ export const CONDITIONS = {
 
 // --- Helpers -------------------------------------------------------------------------------------
 
-const options = (values: [string, string][]): InputOption[] =>
+export const options = (values: [string, string][]): InputOption[] =>
   values.map(([value, label]) => ({ value, label }));
 
 /** The axis holding the number when the other axis is discrete; the target of aggregate and stack. */
-function measureAxis(spec: Spec): 'x' | 'y' {
+export function measureAxis(spec: Spec): 'x' | 'y' {
   const { x, y } = spec.encoding;
   // An axis that is already aggregated is the measure, whatever the other one holds.
   if (x?.aggregate && !y?.aggregate) return 'x';
@@ -189,7 +187,7 @@ function bindChannel(spec: Spec, channel: string, value: string, schema: ColumnS
 type PathDef = { name: string; fieldset: string; render?: string; label: string; path: string };
 
 /** A choice stored at one spec path. Choosing `fallback`, Vega-Lite's own default, removes the key. */
-const pathSelect = (
+export const pathSelect = (
   def: PathDef & { choices: [string, string][]; fallback: string; type?: 'select' | 'buttonSelector' }
 ): Control =>
   declared({
@@ -207,7 +205,7 @@ const pathSelect = (
   });
 
 /** A free-form number stored at one spec path. Emptying the field removes the key. */
-const pathNumber = (def: PathDef & { placeholder?: string }): Control =>
+export const pathNumber = (def: PathDef & { placeholder?: string }): Control =>
   declared({
     name: def.name,
     fieldset: def.fieldset,
@@ -216,7 +214,7 @@ const pathNumber = (def: PathDef & { placeholder?: string }): Control =>
   });
 
 /** A slider stored at one spec path. At `fallback`, Vega-Lite's own default, the key is removed. */
-const pathSlider = (
+export const pathSlider = (
   def: PathDef & { min: number; max: number; step: number; fallback: number }
 ): Control =>
   declared({
@@ -235,7 +233,7 @@ const pathSlider = (
     },
   });
 
-const pathText = (def: PathDef & { placeholder?: string }): Control =>
+export const pathText = (def: PathDef & { placeholder?: string }): Control =>
   declared({
     name: def.name,
     fieldset: def.fieldset,
@@ -243,7 +241,7 @@ const pathText = (def: PathDef & { placeholder?: string }): Control =>
     field: { type: 'text', label: def.label, placeHolderText: def.placeholder, dataPath: def.path },
   });
 
-const pathSwitch = (def: PathDef & { fallback: boolean }): Control =>
+export const pathSwitch = (def: PathDef & { fallback: boolean }): Control =>
   declared({
     name: def.name,
     fieldset: def.fieldset,

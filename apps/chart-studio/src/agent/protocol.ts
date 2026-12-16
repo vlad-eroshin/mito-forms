@@ -70,10 +70,12 @@ export type AgentRequest = {
   /** Who last set each filter in `filters`, by position: the model, or the person (added or adjusted by hand). */
   filterOrigins?: ('model' | 'user')[];
   filterRepair?: FilterRepairRequest;
-  /** The agent editor as it stands: each row is a full-editor control by name, or a described one. */
-  panel?: ({ use: string } | { label: string; path: string })[];
-  /** The full editor's controls the model may put in its panel with `use`. */
-  panelCatalog?: { name: string; label: string }[];
+  /** The agent editor as it stands: its sections, each row a control name or a described control. */
+  panel?: { element: string; title?: string; rows: (string | { label: string; path: string })[] }[];
+  /** True when the app built that editor by rule and the model has not yet authored one for this chart. */
+  panelByApp?: boolean;
+  /** Every control the model may put in its editor by name; `element` is where a library option belongs. */
+  panelCatalog?: { name: string; label: string; element?: string }[];
 };
 
 /** A declared change to something the user edited by hand. */
@@ -82,7 +84,7 @@ export type Override = { path: string; reason: string };
 export type SetChartCall = {
   spec: unknown;
   overrides: Override[];
-  /** The whole agent editor for this chart, unchecked. See `PanelEntry`. */
+  /** The whole agent editor for this chart, unchecked. See `PanelGroup`. */
   panel?: unknown[];
   /** Charts worth looking at next, unchecked. See `Suggestion`. */
   suggestions?: unknown[];

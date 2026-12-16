@@ -21,6 +21,13 @@ const SECTION =
 /** Names of the controls whose value the model set most recently. Supplied by the app. */
 export const ModelChangedContext = createContext<ReadonlySet<string>>(new Set());
 
+/**
+ * What the agent editor's sections can do beyond folding: remember that they were folded, and be
+ * taken out whole. Both go by the fieldset's name. Null in the full editor, whose sections do neither.
+ */
+export type SectionActions = { onFold: (name: string, collapsed: boolean) => void; onRemove: (name: string) => void };
+export const SectionContext = createContext<SectionActions | null>(null);
+
 /** Takes a row out of the agent editor, by its control name. Supplied by the app. */
 export const RemoveControlContext = createContext<(path: string) => void>(() => {});
 
@@ -40,7 +47,7 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
       onClick={() => removeControl(removable)}
       aria-label={`Remove the ${label} control`}
       title="Take this out of the agent editor. The chart keeps its value."
-      className="flex-none cursor-pointer rounded px-1 text-[13px] leading-none text-faint hover:bg-muted hover:text-foreground"
+      className="flex-none cursor-pointer rounded px-1 text-[13px] leading-none text-faint opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100"
     >
       ×
     </button>
@@ -62,7 +69,7 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
   );
   if (layout === 'wide') {
     return (
-      <div className="flex flex-col gap-1" data-by-model={byModel || undefined}>
+      <div className="group/row flex flex-col gap-1" data-by-model={byModel || undefined}>
         <div className="flex items-center">
           {heading}
           {remove}
@@ -72,7 +79,7 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
     );
   }
   return (
-    <div className="flex min-h-7 items-center gap-2" data-by-model={byModel || undefined}>
+    <div className="group/row flex min-h-7 items-center gap-2" data-by-model={byModel || undefined}>
       {heading}
       <div className={layout === 'toggle' ? 'flex flex-none items-center' : 'min-w-0 flex-1'}>{controlElement}</div>
       {remove}
@@ -87,36 +94,60 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
   collapsible,
   collapsed,
   onCollapse,
-}) => (
-  <fieldset className="m-0 -mt-px min-w-0 border-0 p-0">
-    {legend &&
-      (collapsible ? (
-        <button
-          type="button"
-          onClick={onCollapse}
-          aria-expanded={!collapsed}
-          className={`${SECTION} w-[calc(100%+1.5rem)] cursor-pointer justify-between text-left outline-none hover:bg-panel focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/30`}
-        >
-          {legend}
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-            className={`text-muted-foreground transition-transform ${collapsed ? '-rotate-90' : ''}`}
-          >
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </button>
-      ) : (
-        <div className={SECTION}>{legend}</div>
-      ))}
-    {!collapsed && <div className="flex flex-col gap-1.5 py-2">{children}</div>}
-  </fieldset>
-);
+  config,
+}) => {
+  const section = useContext(SectionContext);
+  const name = config?.name ?? '';
+  // "X axis · Horsepower": the element, then the column it is bound to, set apart.
+  const [element, bound] = (legend ?? '').split(' · ');
+  return (
+    <fieldset className="m-0 -mt-px min-w-0 border-0 p-0">
+      {legend &&
+        (collapsible ? (
+          <div className={`${SECTION} group/section w-[calc(100%+1.5rem)] gap-1 hover:bg-panel`}>
+            <button
+              type="button"
+              onClick={() => {
+                section?.onFold(name, !collapsed);
+                onCollapse?.();
+              }}
+              aria-expanded={!collapsed}
+              className="-my-1.5 flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/30"
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                aria-hidden="true"
+                className={`flex-none text-muted-foreground transition-transform ${collapsed ? '-rotate-90' : ''}`}
+              >
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+              <span className="flex-none">{element}</span>
+              {bound && <span className="min-w-0 truncate font-normal text-muted-foreground">{bound}</span>}
+            </button>
+            {section && (
+              <button
+                type="button"
+                onClick={() => section.onRemove(name)}
+                aria-label={`Remove the ${element} section`}
+                title="Take this section out of the agent editor. The chart keeps its values."
+                className="flex-none cursor-pointer rounded px-1 text-[13px] font-normal leading-none text-faint opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className={SECTION}>{legend}</div>
+        ))}
+      {!collapsed && <div className="flex flex-col gap-1.5 py-2">{children}</div>}
+    </fieldset>
+  );
+};
 
 /** Segmented control, as drawn in the design. */
 const Segmented: FunctionComponent<FormInputFieldProps> = ({ config, value, onChange, options }) => (
