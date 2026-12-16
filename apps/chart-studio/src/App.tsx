@@ -390,6 +390,9 @@ export function App() {
     setTurns(loadTurns(datasetId));
     setFilterPanel(loadFilters(datasetId));
     setAgentEditor(loadAgentEditor(datasetId));
+    // An arrival still playing belongs to the dataset just left.
+    window.clearTimeout(arrivalTimer.current);
+    setArrival(NO_ARRIVAL);
     setPending(null);
     setUndo(null);
     setHeldSpec(null);
@@ -915,7 +918,7 @@ export function App() {
                 </div>
               </section>
             )}
-            {ready && <ChartView spec={heldSpec ?? spec} rows={visibleRows} schema={dataset.schema} fit={fitChart} onScrollsChange={setChartScrolls} busy={pending?.auto ? pending.text : null} />}
+            {ready && <ChartView spec={heldSpec ?? spec} rows={visibleRows} schema={dataset.schema} fit={fitChart} onScrollsChange={setChartScrolls} busy={pending ? (pending.auto ? pending.text : 'Working on your request…') : null} />}
             {showSpec && (
               <div id="spec-panel" className="flex-none">
                 <SpecPanel spec={spec} />
