@@ -280,3 +280,55 @@ export function buildExtraControls(extras: ExtraControl[]): Control[] {
     };
   });
 }
+
+/** What a turn did to the contextual editor: the line the agent says about it, and what to animate in. */
+export type EditorChange = {
+  /** One or two sentences in the agent's voice. Empty when nothing was added or removed. */
+  note: string;
+  /** Keys (see groupKey) of the sections that were not there before, in order. */
+  sections: string[];
+  /** Names of rows that are new in a section that was already there. */
+  rows: string[];
+  /** Keys of the sections that were there and gained rows. */
+  grown: string[];
+};
+
+const listed = (items: string[], most = 3) =>
+  items.length <= most
+    ? items.length < 2
+      ? items.join('')
+      : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+    : `${items.slice(0, most).join(', ')} and ${items.length - most} more`;
+
+/** Compares the editor before and after a turn and words the difference the way the agent would say it. */
+export function describeEditorChange(before: PanelGroup[], after: PanelGroup[], catalog: Control[], spec: Spec): EditorChange {
+  const name = (group: PanelGroup) => groupTitle(group, spec).split(' · ')[0];
+  const labels = (rows: PanelRow[]) => rows.map(row => rowLabel(row, catalog));
+  const had = new Map(before.map(group => [groupKey(group), new Set(group.rows.map(rowName))] as const));
+  const fresh = after.filter(group => !had.has(groupKey(group)));
+  const grown = after
+    .filter(group => had.has(groupKey(group)))
+    .map(group => ({ group, rows: group.rows.filter(row => !had.get(groupKey(group))!.has(rowName(row))) }))
+    .filter(entry => entry.rows.length > 0);
+  const kept = new Set(after.map(groupKey));
+  const gone = before.filter(group => !kept.has(groupKey(group)));
+
+  const sentences: string[] = [];
+  if (fresh.length > 2) sentences.push(`I added ${listed(fresh.map(name), 4)} sections to the chart editor.`);
+  else if (fresh.length > 0)
+    sentences.push(
+      `I added ${fresh.map(group => `a ${name(group)} section with ${listed(labels(group.rows))}`).join(', and ')} to the chart editor.`
+    );
+  if (grown.length === 1)
+    sentences.push(`I ${fresh.length ? 'also ' : ''}added ${listed(labels(grown[0].rows))} to the ${name(grown[0].group)} section.`);
+  else if (grown.length > 1)
+    sentences.push(`I ${fresh.length ? 'also ' : ''}added options to the ${listed(grown.map(entry => name(entry.group)))} sections.`);
+  if (gone.length > 0 && fresh.length > 0)
+    sentences.push(`The ${listed(gone.map(name))} ${gone.length === 1 ? 'section is' : 'sections are'} gone, since this chart has no use for ${gone.length === 1 ? 'it' : 'them'}.`);
+  return {
+    note: sentences.join(' '),
+    sections: fresh.map(groupKey),
+    rows: grown.flatMap(entry => entry.rows.map(rowName)),
+    grown: grown.map(entry => groupKey(entry.group)),
+  };
+}

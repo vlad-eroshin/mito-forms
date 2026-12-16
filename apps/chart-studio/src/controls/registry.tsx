@@ -1,4 +1,4 @@
-import { createContext, useContext, type FunctionComponent } from 'react';
+import { createContext, useContext, useEffect, useRef, type FunctionComponent } from 'react';
 import type {
   FieldsetProps,
   FormInputFieldProps,
@@ -34,6 +34,19 @@ export type SectionActions = {
 };
 export const SectionContext = createContext<SectionActions | null>(null);
 
+/**
+ * What has just arrived in the contextual editor, so it can be seen arriving: new sections by fieldset
+ * name with their place in the sequence, and new rows by control name. Empty the rest of the time.
+ */
+export type Arrival = {
+  sections: ReadonlyMap<string, number>;
+  /** Sections that were already there and gained rows; they are tinted rather than slid in. */
+  grown: ReadonlyMap<string, number>;
+  rows: ReadonlySet<string>;
+};
+export const NO_ARRIVAL: Arrival = { sections: new Map(), grown: new Map(), rows: new Set() };
+export const ArrivalContext = createContext<Arrival>(NO_ARRIVAL);
+
 /** Takes a row out of the contextual editor, by its control name. Supplied by the app. */
 export const RemoveControlContext = createContext<(path: string) => void>(() => {});
 
@@ -46,6 +59,7 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
   const byModel = useContext(ModelChangedContext).has(String(customProps?.control ?? ''));
   const layout = String(customProps?.layout ?? 'row');
   const removeControl = useContext(RemoveControlContext);
+  const arriving = useContext(ArrivalContext).rows.has(String(customProps?.control ?? '')) ? ' studio-arrive-row' : '';
   const removable = typeof customProps?.removable === 'string' ? customProps.removable : null;
   const remove = removable && (
     <button
@@ -75,7 +89,7 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
   );
   if (layout === 'wide') {
     return (
-      <div className="group/row flex flex-col gap-1" data-by-model={byModel || undefined}>
+      <div className={`group/row flex flex-col gap-1${arriving}`} data-by-model={byModel || undefined}>
         <div className="flex items-center">
           {heading}
           {remove}
@@ -85,7 +99,7 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
     );
   }
   return (
-    <div className="group/row flex min-h-7 items-center gap-2" data-by-model={byModel || undefined}>
+    <div className={`group/row flex min-h-7 items-center gap-2${arriving}`} data-by-model={byModel || undefined}>
       {heading}
       <div className={layout === 'toggle' ? 'flex flex-none items-center' : 'min-w-0 flex-1'}>{controlElement}</div>
       {remove}
@@ -107,8 +121,21 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
   // "X axis · Horsepower": the element, then the column it is bound to, set apart.
   const [element, bound] = (legend ?? '').split(' · ');
   const more = section?.more(name) ?? null;
+  // A section that has just been added comes in after the ones before it, so the eye catches it.
+  const arrival = useContext(ArrivalContext);
+  const order = arrival.sections.get(name);
+  const grew = arrival.grown.get(name);
+  const self = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (order === 0) self.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [order]);
   return (
-    <fieldset className="m-0 -mt-px min-w-0 border-0 p-0">
+    <fieldset
+      ref={self}
+      className={`m-0 -mt-px min-w-0 border-0 p-0${order !== undefined ? ' studio-arrive' : grew !== undefined ? ' studio-arrive-row' : ''}`}
+      style={order !== undefined || grew !== undefined ? { animationDelay: `${(order ?? grew ?? 0) * 300}ms` } : undefined}
+      data-arriving={order === undefined ? undefined : order}
+    >
       {legend &&
         (collapsible ? (
           <div className={`${SECTION} group/section w-[calc(100%+1.5rem)] gap-1 hover:bg-muted`}>

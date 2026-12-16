@@ -79,12 +79,19 @@ function TurnView({ turn, onUndo }: { turn: Turn; onUndo?: () => void }) {
           {turn.user}
         </div>
       )}
-      {turn.assistant && (
+      {(turn.assistant || turn.editorNote) && (
         <div
           data-testid="reply"
           className="flex flex-col gap-2 rounded-[9px] border border-border bg-background px-3 py-2 text-[13px] leading-normal"
         >
-          <Markdown components={MARKDOWN}>{turn.assistant}</Markdown>
+          {turn.assistant && <Markdown components={MARKDOWN}>{turn.assistant}</Markdown>}
+          {turn.editorNote && (
+            // What the turn did to the editor on the left, said where the person is already reading.
+            <p className="m-0 flex gap-1.5 text-violet-900" data-testid="editor-note">
+              <span aria-hidden="true" className="flex-none text-violet-400">←</span>
+              <span>{turn.editorNote}</span>
+            </p>
+          )}
         </div>
       )}
       {note && <div className={`text-[11px] font-medium ${TONE[note.tone]}`}>{note.text}</div>}
@@ -120,7 +127,8 @@ function TurnView({ turn, onUndo }: { turn: Turn; onUndo?: () => void }) {
           ))}
         </ul>
       )}
-      {turn.controlsAdded && turn.controlsAdded.length > 0 && (
+      {!turn.editorNote && turn.controlsAdded && turn.controlsAdded.length > 0 && (
+        // Turns stored before the agent said this itself.
         <div className="text-[11px] text-muted-foreground" data-testid="turn-controls">
           Added to the contextual editor: {turn.controlsAdded.slice(0, 5).join(', ')}
           {turn.controlsAdded.length > 5 ? ` and ${turn.controlsAdded.length - 5} more` : ''}.
@@ -191,6 +199,7 @@ export function AgentPanel({
   pending,
   disabled,
   undoableTurnId,
+  suggestions,
   onSend,
   onNewChat,
   onUndo,
@@ -203,6 +212,8 @@ export function AgentPanel({
   disabled: boolean;
   /** The turn whose layout can still be taken back, if any. */
   undoableTurnId: string | null;
+  /** Views the agent proposed for this chart; pressing one sends its prompt. */
+  suggestions: { label: string; prompt: string }[];
   onSend: (message: string) => void;
   onNewChat: () => void;
   onUndo: () => void;
@@ -274,6 +285,25 @@ export function AgentPanel({
       </div>
 
       <div className="flex flex-none flex-col gap-2.5 border-t border-border px-4 py-3">
+        {suggestions.length > 0 && (
+          <div className="flex flex-col gap-1.5" data-testid="suggestions">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-strong">Look at next</div>
+            <div className="flex flex-wrap gap-1.5">
+              {suggestions.map(suggestion => (
+                <button
+                  key={suggestion.label}
+                  type="button"
+                  disabled={disabled || pending !== null}
+                  title={suggestion.prompt}
+                  onClick={() => onSend(suggestion.prompt)}
+                  className="cursor-pointer rounded-full border border-violet-200 bg-violet-50/60 px-2.5 py-1 text-left text-[12px] text-violet-900 transition-colors hover:border-violet-300 hover:bg-violet-100 disabled:cursor-default disabled:opacity-40"
+                >
+                  {suggestion.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <form onSubmit={submit} className="flex flex-col gap-1.5">
           <label htmlFor="agent-message" className="sr-only">
             Message to the agent

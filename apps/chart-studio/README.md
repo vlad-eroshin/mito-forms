@@ -169,7 +169,7 @@ The catalog's sample surface, with every component, renders at `/?a2ui`.
 - **Conditions come from the app, not the model.** A catalog control keeps its own condition; a described one under `encoding.<channel>` shows only while that channel is in use. A section whose rows are all hidden disappears.
 - **When the model is not asked.** Opening a dataset runs no turn, so the app builds the first editor by rule for the chart on screen. Changing the chart by hand runs no turn either, so the app extends the editor by the same rule (`src/controls/panelBaseline.ts`): it adds the sections and rows the new chart calls for and takes nothing away. A note says so, and the model is told to replace it on its next turn.
 - **More options.** Each section first shows the options that shape the chart (column, grouping, aggregate, scale) and keeps the finishing ones (limits, label angle, formats, grid lines, legend text) behind a "More options" switch. Which is which is a list in the app (`ADVANCED` in `src/controls/panelBaseline.ts`), not the model's call. An option that you or the model has set stays in sight whatever the switch says, and described rows are never held back.
-- **Suggestions** are buttons under the sections. Pressing one sends its prompt as your next request.
+- **Suggestions** are buttons in the agent panel, above the message box, under "Look at next". Pressing one sends its prompt as your next request.
 - **They are yours afterwards.** Rows carry the "set by model" dot until you change them. A row or a whole section can be taken out with the × that appears on hover, and the chart keeps its values. The editor is kept per dataset across reloads.
 
 The offline stand-in fills the editor when you type `control`.
