@@ -1,6 +1,6 @@
 {
   "name": "@mito-forms/shadcn",
-  "version": "1.0.0-beta",
+  "version": "1.0.1-beta",
   "description": "shadcn/ui and Tailwind CSS adapter for @mito-forms/core — prebuilt inputs, layouts, tabs, and list editors for declaration-driven forms.",
   "keywords": [
     "react",
@@ -55,7 +55,7 @@
   ],
   "dependencies": {
     "@hookform/resolvers": "^5.1.1",
-    "@mito-forms/core": "^0.2.23-beta",
+    "@mito-forms/core": "^0.3.0-beta",
     "@radix-ui/react-accordion": "^1.2.1",
     "@radix-ui/react-checkbox": "^1.1.2",
     "@radix-ui/react-dialog": "^1.1.2",
