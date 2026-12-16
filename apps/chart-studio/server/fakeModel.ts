@@ -2,6 +2,7 @@ import type { AgentRequest, AgentResponse } from '../src/agent/protocol';
 import { baselineGroups } from '../src/controls/panelBaseline.js';
 import { toHeatmap } from '../src/spec/heatmap.js';
 import { toMap } from '../src/spec/map.js';
+import { toSankey } from '../src/spec/sankey.js';
 
 /**
  * A stand-in for the model, used when CHART_STUDIO_MODEL=fake. It lets the whole turn pipeline
@@ -11,6 +12,7 @@ import { toMap } from '../src/spec/map.js';
  *   "bar" / "line" / "area" / "point"  switch the mark
  *   "heatmap"                           lays the chart out as a heatmap
  *   "map"                               lays the chart out as a map, when the dataset has a place column
+ *   "sankey"                            lays the chart out as a Sankey, when the dataset has two category columns
  *   "control"                           fills the contextual editor: a section per chart element, one of its own, and two suggestions
  *   "broken"                            sends a spec with an unknown field, then repairs it
  *   "hopeless"                          sends a broken spec even on the retry
@@ -71,6 +73,12 @@ export function fakeModel(request: AgentRequest): AgentResponse {
         ],
       },
     };
+  }
+  if (text.includes('sankey')) {
+    const spec = toSankey(request.spec, request.schema);
+    return spec === request.spec
+      ? { ...base, text: 'This dataset has fewer than two category columns, so it cannot be drawn as a Sankey.' }
+      : { ...base, text: 'Laid the chart out as a Sankey.', setChart: { spec, overrides: [] } };
   }
   if (/\bmap\b/.test(text)) {
     const spec = toMap(request.spec, request.schema);

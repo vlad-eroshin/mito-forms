@@ -193,10 +193,20 @@ export function extendPanel(groups: PanelGroup[], spec: Spec, catalog: Control[]
     missing.forEach(row => taken.add(rowName(row)));
     changed = true;
     const existing = next.find(group => group.element === baseline.element);
-    if (existing) existing.rows.push(...missing);
+    if (existing) {
+      // Each new row goes where the rule puts it: after the nearest row before it that is already there.
+      for (const row of missing) {
+        const order = baseline.rows.map(rowName);
+        const before = order.slice(0, order.indexOf(rowName(row))).reverse();
+        const anchor = before.map(name => existing.rows.findIndex(r => rowName(r) === name)).find(i => i >= 0);
+        existing.rows.splice(anchor === undefined ? existing.rows.length : anchor + 1, 0, row);
+      }
+    }
     else {
-      // A new section goes before the model's own "other" sections, which close the editor.
-      const at = next.findIndex(group => group.element === 'other');
+      // A new section takes its usual place among the elements, so it lands before any section
+      // that comes later in a chart's order, the model's own "other" sections included.
+      const rank = (element: string) => ELEMENTS.indexOf(element as Element);
+      const at = next.findIndex(group => rank(group.element) > rank(baseline.element));
       next.splice(at < 0 ? next.length : at, 0, { element: baseline.element, rows: missing });
     }
   }

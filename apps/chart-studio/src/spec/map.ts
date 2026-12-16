@@ -62,7 +62,7 @@ export function fromMap(spec: Spec): Spec {
   };
 }
 
-const SUMMARY: Record<string, (values: number[]) => number> = {
+export const SUMMARY: Record<string, (values: number[]) => number> = {
   sum: values => values.reduce((a, b) => a + b, 0),
   mean: values => values.reduce((a, b) => a + b, 0) / values.length,
   min: values => Math.min(...values),

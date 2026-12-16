@@ -13,6 +13,8 @@ import type { ColumnSchema } from '../data/schema';
 import { DEFAULT_FACET_COLUMNS, type ChannelDef, type Spec } from '../spec/spec';
 import { HEATMAP_MARK } from '../spec/heatmap';
 import { geoColumns, MAP_MARK } from '../spec/map';
+import { canSankey, SANKEY_MARK } from '../spec/sankey';
+import { exceptOnSankey, sankeyControls } from './sankeyControls';
 import { GEO_LABEL } from '../data/geo';
 
 /**
@@ -34,6 +36,8 @@ export type Control = {
   path: (spec: Spec) => string;
   field: Omit<InputField, 'name' | 'value' | 'render'>;
   render?: string;
+  /** Draws a rule above the control, to set it apart from the ones before it. */
+  dividerBefore?: boolean;
   read: (spec: Spec) => ParamValue;
   write: (spec: Spec, value: ParamValue) => Spec;
 };
@@ -45,6 +49,7 @@ export function declared(def: {
   name: string;
   fieldset: string;
   render?: string;
+  dividerBefore?: boolean;
   field: Control['field'] & { dataPath: string };
 }): Control {
   const field: InputField = { ...def.field, name: def.name };
@@ -342,7 +347,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
   const dateCategory =
     `(${oneOf(`${X}.field`, dates)} && ${isQuantitative(Y)} && ${not(`${Y}.bin`)})` +
     ` || (${oneOf(`${Y}.field`, dates)} && ${isQuantitative(X)} && ${not(`${X}.bin`)})`;
-  return [
+  const controls: Control[] = [
     // Chart: always present.
     declared({
       name: 'markType',
@@ -359,6 +364,8 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
           [HEATMAP_MARK, 'Heatmap'],
           // Offered only when the dataset has a column whose values name places.
           ...(places.length > 0 ? ([[MAP_MARK, 'Map']] as [string, string][]) : []),
+          // Offered only when at least two columns can be the stages of a flow.
+          ...(canSankey(schema) ? ([[SANKEY_MARK, 'Sankey']] as [string, string][]) : []),
         ]),
       },
     }),
@@ -842,6 +849,8 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       },
     }),
   ];
+  // A Sankey brings its own controls and silences the rest while it is on screen.
+  return [...exceptOnSankey(controls), ...sankeyControls(schema)];
 }
 
 /** Whether a field value coming back from the form differs from what the spec already says. */

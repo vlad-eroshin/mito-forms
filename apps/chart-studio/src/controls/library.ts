@@ -16,6 +16,7 @@ import {
   type Control,
 } from './controls';
 import type { Element } from './panelBaseline';
+import { exceptOnSankey } from './sankeyControls';
 
 /**
  * Options the full editor does not carry, ready for the contextual editor to use by name. Like the full
@@ -297,6 +298,6 @@ export function fullEditorControls(builtIn: Control[]): Control[] {
   const placed = builtIn.map(control =>
     control.fieldset === 'axes' ? { ...control, fieldset: /^y|Y$/.test(control.name) ? 'yAxis' : 'xAxis' } : control
   );
-  const library = buildLibrary().map(control => ({ ...control, fieldset: FULL_SECTION[control.fieldset] ?? control.fieldset }));
+  const library = exceptOnSankey(buildLibrary()).map(control => ({ ...control, fieldset: FULL_SECTION[control.fieldset] ?? control.fieldset }));
   return [...placed, ...library];
 }

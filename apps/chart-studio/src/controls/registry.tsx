@@ -178,8 +178,15 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
 };
 
 /** Segmented control, as drawn in the design. */
-const Segmented: FunctionComponent<FormInputFieldProps> = ({ config, value, onChange, options }) => (
-  <div className="flex overflow-hidden rounded-[7px] border border-border" role="group" aria-label={config.label}>
+const Segmented: FunctionComponent<FormInputFieldProps> = ({ config, value, onChange, options }) => {
+  // More choices than fit on one line without cutting their names go on two, four to a line.
+  const wraps = ((options as InputOption[] | undefined)?.length ?? 0) > 5;
+  return (
+  <div
+    className={`overflow-hidden rounded-[7px] border border-border ${wraps ? 'grid grid-cols-4 gap-px bg-border' : 'flex'}`}
+    role="group"
+    aria-label={config.label}
+  >
     {(options as InputOption[] | undefined)?.map((option, index) => {
       const selected = option.value === value;
       return (
@@ -190,7 +197,7 @@ const Segmented: FunctionComponent<FormInputFieldProps> = ({ config, value, onCh
           onClick={() => onChange({ [config.name]: option.value })}
           className={[
             'h-[26px] min-w-0 flex-auto cursor-pointer truncate px-1.5 text-xs',
-            index > 0 ? 'border-l border-border' : '',
+            index > 0 && !wraps ? 'border-l border-border' : '',
             selected ? 'bg-primary font-medium text-primary-foreground' : 'bg-card text-strong hover:bg-muted',
           ].join(' ')}
         >
@@ -199,7 +206,8 @@ const Segmented: FunctionComponent<FormInputFieldProps> = ({ config, value, onCh
       );
     })}
   </div>
-);
+  );
+};
 
 /** One stroked glyph on the adapter's icon grid, in the app's accent colour. */
 const glyph =

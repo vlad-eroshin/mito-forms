@@ -1,5 +1,6 @@
 import type { ColumnSchema, Row } from '../data/schema';
 import { geoColumns, isMap } from '../spec/map';
+import { isSankey, MAX_STAGES, MIN_STAGES, stageColumns } from '../spec/sankey';
 import { toRenderSpec, type Spec } from '../spec/spec';
 
 export type ValidationResult = { ok: true; spec: Spec } | { ok: false; errors: string[] };
@@ -46,10 +47,15 @@ export async function validateSpec(candidate: unknown, schema: ColumnSchema[], r
   const map = checkMap(spec, schema);
   if (map.length > 0) return { ok: false, errors: map };
 
+  const flow = checkSankey(spec, schema);
+  if (flow.length > 0) return { ok: false, errors: flow };
+
   const scales = checkScales(spec, schema);
   if (scales.length > 0) return { ok: false, errors: scales };
 
-  const schemaErrors = await checkAgainstSchema(spec);
+  // A Sankey is the app's own mark, so the Vega-Lite schema has nothing to say about it. What it
+  // is drawn from is Vega-Lite the app writes, and that is still compiled and run below.
+  const schemaErrors = isSankey(spec) ? [] : await checkAgainstSchema(spec);
   if (schemaErrors.length > 0) return { ok: false, errors: schemaErrors };
 
   const renderError = await checkRenders(spec, rows);
@@ -107,6 +113,47 @@ function checkMap(spec: Spec, schema: ColumnSchema[]): string[] {
   const extra = ['x', 'y', 'size', 'facet', 'longitude', 'latitude'].filter(channel => spec.encoding[channel]);
   if (extra.length > 0) errors.push(`A geoshape map takes only encoding.detail and encoding.color; remove ${extra.join(', ')}.`);
   if (Array.isArray(spec.transform) && spec.transform.length > 0) errors.push('A geoshape map takes no transforms; the app joins the rows to the outlines.');
+  return errors;
+}
+
+/**
+ * A Sankey is described on the mark, not by axes: two to four category columns as its stages, and
+ * optionally a number to summarise for the band size. Anything else in the spec would be ignored.
+ */
+function checkSankey(spec: Spec, schema: ColumnSchema[]): string[] {
+  if (!isSankey(spec)) return [];
+  const columns = stageColumns(schema).map(column => column.name);
+  if (columns.length < MIN_STAGES) {
+    return ['This dataset has fewer than two category columns with a handful of values, so it cannot be drawn as a Sankey. Use another mark.'];
+  }
+  const errors: string[] = [];
+  const stages = spec.mark.stages;
+  const valid =
+    Array.isArray(stages) &&
+    stages.length >= MIN_STAGES &&
+    stages.length <= MAX_STAGES &&
+    stages.every(stage => typeof stage === 'string' && columns.includes(stage)) &&
+    new Set(stages).size === stages.length;
+  if (!valid) {
+    errors.push(
+      `A sankey mark needs mark.stages: ${MIN_STAGES} to ${MAX_STAGES} different column names, left to right, ` +
+        `each one of: ${columns.map(name => JSON.stringify(name)).join(', ')}.`
+    );
+  }
+  const size = spec.encoding.size;
+  const column = schema.find(c => c.name === size?.field);
+  const counted = size && !size.field && size.aggregate === 'count';
+  const summed =
+    size?.field && ['sum', 'mean', 'median', 'min', 'max'].includes(size.aggregate ?? '') && column?.type === 'quantitative';
+  if (size && !counted && !summed) {
+    errors.push(
+      'On a sankey, encoding.size is the band size: {"aggregate": "count", "type": "quantitative"} for a count of rows, ' +
+        'or {"field": <a numeric column>, "aggregate": "sum" | "mean" | "median" | "min" | "max", "type": "quantitative"}.'
+    );
+  }
+  const extra = Object.keys(spec.encoding).filter(channel => channel !== 'size' && spec.encoding[channel]);
+  if (extra.length > 0) errors.push(`A sankey takes only encoding.size; remove ${extra.join(', ')}.`);
+  if (Array.isArray(spec.transform) && spec.transform.length > 0) errors.push('A sankey takes no transforms; the app summarises the rows itself.');
   return errors;
 }
 
