@@ -70,7 +70,7 @@ export type AgentRequest = {
   /** Who last set each filter in `filters`, by position: the model, or the person (added or adjusted by hand). */
   filterOrigins?: ('model' | 'user')[];
   filterRepair?: FilterRepairRequest;
-  /** The agent editor as it stands: its sections, each row a control name or a described control. */
+  /** The contextual editor as it stands: its sections, each row a control name or a described control. */
   panel?: { element: string; title?: string; rows: (string | { label: string; path: string })[] }[];
   /** True when the app built that editor by rule and the model has not yet authored one for this chart. */
   panelByApp?: boolean;
@@ -84,7 +84,7 @@ export type Override = { path: string; reason: string };
 export type SetChartCall = {
   spec: unknown;
   overrides: Override[];
-  /** The whole agent editor for this chart, unchecked. See `PanelGroup`. */
+  /** The whole contextual editor for this chart, unchecked. See `PanelGroup`. */
   panel?: unknown[];
   /** Charts worth looking at next, unchecked. See `Suggestion`. */
   suggestions?: unknown[];

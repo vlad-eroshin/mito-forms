@@ -42,8 +42,8 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
       panel: {
         type: 'array',
         description:
-          'The agent editor for this chart: its complete, ordered list of sections, one per element of the chart. ' +
-          'It replaces the previous editor. See "The agent editor". Leave out to keep the editor as it is.',
+          'The contextual editor for this chart: its complete, ordered list of sections, one per element of the chart. ' +
+          'It replaces the previous editor. See "The contextual editor". Leave out to keep the editor as it is.',
         items: {
           type: 'object',
           properties: {
@@ -94,7 +94,7 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
         type: 'array',
         description:
           'Two or three charts worth looking at next, given this dataset and what the person has seen so far. ' +
-          'They are shown as buttons in the agent editor; pressing one sends its prompt to you as the next request. ' +
+          'They are shown as buttons in the contextual editor; pressing one sends its prompt to you as the next request. ' +
           'They replace the previous ones.',
         items: {
           type: 'object',
@@ -273,8 +273,8 @@ The person keeps adjusting the chart through the controls after you, so build ch
 - Look: title, encoding.color.scale.scheme (tableau10, set2, dark2, category10, viridis, blues; the last two suit a heatmap), config.legend ({"orient": "bottom" | "top" | "left" | "top-left" | "top-right" | "bottom-left" | "bottom-right"}, the corner ones sitting inside the plot, or {"disable": true}).
 Reach outside this list (other channels such as xOffset or shape, other bin or scale options) only when the request cannot be met with it, and say in the summary that this part has no control.
 
-The agent editor:
-Beside the full editor, which lists every built-in control under fixed headings, the person has an agent editor that you author. It is organised by the parts of the chart on screen: one section per element, each holding everything worth adjusting about that element. A person looking at a bubble chart should find, under "Size", the column, the bubble size range and how size grows, without hunting or asking. Be generous: within a section, more options is better than fewer. What keeps the editor short is that elements the chart does not have get no section.
+The contextual editor:
+Beside the full editor, which lists every built-in control under fixed headings, the person has a contextual editor that you author. It is organised by the parts of the chart on screen: one section per element, each holding everything worth adjusting about that element. A person looking at a bubble chart should find, under "Size", the column, the bubble size range and how size grows, without hunting or asking. Be generous: within a section, more options is better than fewer. What keeps the editor short is that elements the chart does not have get no section.
 
 When to send it:
 - Send panel with every set_chart call that changes what the chart is made of (its mark, a column on any channel, its aggregation or binning), with every "suggest" and mark-switch turn, and whenever the person asks about the editor or for a control. The panel you send is the whole editor, so repeat what should stay.
@@ -338,13 +338,13 @@ export function buildMessages(request: AgentRequest): Anthropic.Beta.BetaMessage
       ? `Edited by hand: ${request.editedPaths.join(', ')}`
       : 'Edited by hand: nothing yet',
     request.panel?.length
-      ? `Agent editor now${request.panelByApp ? ' (built by rule, not yet yours)' : ''}:\n${request.panel
+      ? `Contextual editor now${request.panelByApp ? ' (built by rule, not yet yours)' : ''}:\n${request.panel
           .map(
             group =>
               `- ${group.title ?? group.element}: ${group.rows.map(row => (typeof row === 'string' ? row : `${row.label} (${row.path})`)).join(', ')}`
           )
           .join('\n')}`
-      : 'Agent editor now: empty',
+      : 'Contextual editor now: empty',
     ...(request.catalog
       ? [
           '',

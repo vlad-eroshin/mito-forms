@@ -33,7 +33,7 @@ The app runs on <http://localhost:5183>.
 echo 'CHART_STUDIO_MODEL=fake' > apps/chart-studio/.env.local
 ```
 
-A stand-in model that understands mark names (`bar`, `line`, `area`, `point`), `heatmap`, `control` (fills the agent editor), and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
+A stand-in model that understands mark names (`bar`, `line`, `area`, `point`), `heatmap`, `control` (fills the contextual editor), and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
 
 ### With a real model
 
@@ -67,7 +67,7 @@ Switch the mark from bar to line and the panel reshapes itself. Nobody regenerat
 
 **The model owns the spec.** It decides what the chart should be. It never writes a predicate while you drag something.
 
-**The model authors a second editor, organised by the chart on screen.** The left column has two tabs. The *Full editor* is the declaration above with every option there is, the option library included, under fixed headings, always: nothing the agent editor can show is missing from it. The *Agent editor* is the short one, scoped to the chart on screen. It is there as soon as a dataset opens, built by rule until the model reshapes it, and holds one section per element of the current chart (X axis, Y axis, Colour, Size, the marks), each with the options for that element, plus two or three charts worth looking at next. The model composes it from a catalog of controls by name; the app checks it and builds a second mito-forms declaration from it. See [The agent editor](#the-agent-editor).
+**The model authors a second editor, organised by the chart on screen.** The left column has two tabs. The *Full editor* is the declaration above with every option there is, the option library included, under fixed headings, always: nothing the contextual editor can show is missing from it. The *Contextual editor* is the short one, scoped to the chart on screen. It is there as soon as a dataset opens, built by rule until the model reshapes it, and holds one section per element of the current chart (X axis, Y axis, Colour, Size, the marks), each with the options for that element, plus two or three charts worth looking at next. The model composes it from a catalog of controls by name; the app checks it and builds a second mito-forms declaration from it. See [The contextual editor](#the-contextual-editor).
 
 **The model designs the filters.** Which columns are worth filtering depends on the dataset, so here the split goes the other way: the model picks the filters and lays out the panel, and the app only draws it. See [Filters](#filters).
 
@@ -144,7 +144,7 @@ Rows are filtered in the browser before they reach the chart, so the spec stays 
 
 The catalog's sample surface, with every component, renders at `/?a2ui`.
 
-## The agent editor
+## The contextual editor
 
 `set_chart` takes two optional lists, `panel` and `suggestions`. Both are plain data:
 
@@ -189,7 +189,7 @@ In the stored spec a map is two channels: `encoding.detail` is the place column 
 
 The app adds the rest when it renders (`src/spec/mapRender.ts`): the outlines from `vega-datasets`, the projection, and the join from each outline to the rows summarised per place. Places the rows do not mention are drawn in grey. It is the one chart drawn in layers, and the layers are the app's; what the model writes stays a single view.
 
-Switching to Map by hand keeps what the chart was measuring and puts the dataset's place column in; switching away puts the places on the x axis. The agent editor gets a Map section in place of the axis sections.
+Switching to Map by hand keeps what the chart was measuring and puts the dataset's place column in; switching away puts the places on the x axis. The contextual editor gets a Map section in place of the axis sections.
 
 Not covered: points placed by latitude and longitude, and regions other than US states and countries.
 

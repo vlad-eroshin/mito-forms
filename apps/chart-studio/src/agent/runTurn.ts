@@ -31,7 +31,7 @@ export type TurnContext = {
   /** The filter panel's data model, when one is showing. */
   filters?: FilterModel;
   filterOrigins?: ('model' | 'user')[];
-  /** The agent editor as it stands, and the full editor's controls it can draw on. */
+  /** The contextual editor as it stands, and the full editor's controls it can draw on. */
   panel?: AgentRequest['panel'];
   panelCatalog?: AgentRequest['panelCatalog'];
   panelByApp?: boolean;
@@ -47,7 +47,7 @@ export type TurnResult = {
   spec?: Spec;
   /** Hand-edited paths whose values are now the model's, so they stop counting as hand edits. */
   releasedPaths?: string[];
-  /** The agent editor the model sent, still unchecked; absent when it sent none. */
+  /** The contextual editor the model sent, still unchecked; absent when it sent none. */
   proposedPanel?: unknown[];
   proposedSuggestions?: unknown[];
   /** A filter panel that passed every check, to show in place of any earlier one. */
@@ -257,7 +257,7 @@ export async function runTurn(context: TurnContext, signal: AbortSignal): Promis
     if (secondCheck.ok && second.setChart) {
       return finish(
         secondCheck.spec,
-        // A repair that says nothing about the agent editor keeps what was proposed the first time.
+        // A repair that says nothing about the contextual editor keeps what was proposed the first time.
         {
           ...second.setChart,
           panel: second.setChart.panel ?? first.setChart.panel,

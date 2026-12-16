@@ -62,7 +62,7 @@ export function buildDeclaration(
         customProps: {
           control: control.name,
           layout: layoutOf(control),
-          // A row of the agent editor can be taken out again; the decorator draws the ×.
+          // A row of the contextual editor can be taken out again; the decorator draws the ×.
           ...(options.removable ? { removable: control.name } : {}),
         },
         ...(control.declared ? {} : { value: (spec: ParamsMap) => control.read(spec as Spec) }),

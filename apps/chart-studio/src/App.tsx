@@ -116,7 +116,7 @@ const initialState = (): StudioState => openDataset(lastDatasetId(DATASETS.map(d
 const AUTO_ARRANGE_KEY = 'chart-studio:auto-arrange';
 const FILTERS_OPEN_KEY = 'chart-studio:filters-open';
 const EDITOR_TAB_KEY = 'chart-studio:editor-tab';
-const TAILOR_REQUEST = 'Set up the agent editor for this chart.';
+const TAILOR_REQUEST = 'Set up the contextual editor for this chart.';
 
 // The A2UI renderer is loaded only when the agent has sent a panel to draw.
 const FilterPanel = lazy(() => import('./a2ui/FilterPanel'));
@@ -151,7 +151,7 @@ export function App() {
   // The chart is saved with every change, next to this dataset's conversation.
   useEffect(() => saveChart(datasetId, { spec, editedPaths, modelPaths }), [datasetId, spec, editedPaths, modelPaths]);
 
-  // The agent editor for this dataset, as data: the rows the model chose and the charts it suggests next.
+  // The contextual editor for this dataset, as data: the rows the model chose and the charts it suggests next.
   const [agentEditor, setAgentEditor] = useState<AgentEditorState>(() => loadAgentEditor(datasetId));
   const agentEditorRef = useRef(agentEditor);
   agentEditorRef.current = agentEditor;
@@ -216,7 +216,7 @@ export function App() {
     localStorage.setItem(EDITOR_TAB_KEY, tab);
   };
   const builtIn = useMemo(() => (dataset ? buildControls(dataset.schema) : []), [dataset]);
-  // Everything the agent editor can use by name: the full editor's controls and the option library.
+  // Everything the contextual editor can use by name: the full editor's controls and the option library.
   const catalog = useMemo(() => [...builtIn, ...buildLibrary()], [builtIn]);
   const allAgentControls = useMemo(() => buildPanelControls(agentEditor.groups, catalog), [agentEditor.groups, catalog]);
   // An advanced option waits behind its section's switch, unless someone has set it: what the model
@@ -276,7 +276,7 @@ export function App() {
 
   const info = getDatasetInfo(datasetId);
   const ready = dataset !== null && dataset.info.id === datasetId;
-  // The agent editor is never empty: until the model has shaped it, the app builds one by rule for
+  // The contextual editor is never empty: until the model has shaped it, the app builds one by rule for
   // the chart on screen, as soon as the dataset is open.
   const agentEditorEmpty = agentEditor.groups.length === 0;
   useEffect(() => {
@@ -444,7 +444,7 @@ export function App() {
         if (trigger?.type === 'suggest' && !quiet) markSuggested(datasetId);
         if (result.spec) {
           const before = stateRef.current;
-          // A panel the model sent replaces the agent editor, once each row has been checked.
+          // A panel the model sent replaces the contextual editor, once each row has been checked.
           const current = agentEditorRef.current;
           let groups = current.groups;
           let byApp = current.byApp;
@@ -622,7 +622,7 @@ export function App() {
             <div role="tablist" aria-label="Chart editor" className="flex flex-none border-b border-border text-[12px]">
               {(
                 [
-                  ['agent', 'Agent editor', 'A short editor the agent builds for the chart you are looking at'],
+                  ['agent', 'Contextual editor', 'A short editor the agent builds for the chart you are looking at'],
                   ['full', 'Full editor', 'Every chart option'],
                 ] as const
               ).map(([tab, label, title]) => (
