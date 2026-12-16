@@ -50,7 +50,8 @@ export function sankeyControls(schema: ColumnSchema[]): Control[] {
       write: (spec, value) => {
         const stages = stagesOf(spec);
         const chosen = String(value);
-        if (chosen === NONE) return setPath(spec, 'mark.stages', stages.slice(0, Math.max(2, index)));
+        // None takes out this stage alone; the ones after it move up.
+        if (chosen === NONE) return setPath(spec, 'mark.stages', stages.filter((_, at) => at !== index || at < 2));
         // A column is a stage once: choosing one already in use swaps the two.
         const held = stages.indexOf(chosen);
         const next = [...stages];

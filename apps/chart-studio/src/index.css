@@ -91,3 +91,50 @@ body {
 .studio-controls hr {
   margin-block: 6px;
 }
+
+/*
+ * The filter strip. The catalog draws each filter as a bordered box with a filled header, which
+ * in a row of several reads as a row of dialogs. Here they are plain columns in one card, parted
+ * by a hairline, with the marker reduced to its dot and the remove button shown on hover.
+ */
+[data-a2ui-form='strip'] {
+  gap: 0;
+  align-items: stretch;
+}
+[data-a2ui-form='strip'] fieldset {
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  padding-inline: 4px;
+}
+[data-a2ui-form='strip'] > :first-child fieldset {
+  border-left: 0;
+  padding-left: 0;
+}
+[data-a2ui-form='strip'] fieldset > div:first-child {
+  background: transparent;
+  border-radius: 0;
+}
+[data-a2ui-form='strip'] fieldset > div:first-child > button:first-child {
+  padding-block: 2px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+[data-a2ui-form='strip'] fieldset > div:last-child:not(:first-child) {
+  padding-block: 6px 4px;
+}
+[data-a2ui-form='strip'] [data-a2ui-badge] {
+  font-size: 0;
+  gap: 0;
+}
+[data-a2ui-form='strip'] [data-a2ui-dismiss] {
+  opacity: 0;
+}
+[data-a2ui-form='strip'] fieldset:hover [data-a2ui-dismiss],
+[data-a2ui-form='strip'] [data-a2ui-dismiss]:focus-visible {
+  opacity: 1;
+}
+[data-a2ui-form='strip'] fieldset button[aria-haspopup],
+[data-a2ui-form='strip'] fieldset [role='combobox'] {
+  box-shadow: none;
+}

@@ -51,6 +51,7 @@ import { applyFilters, filterHistograms, listCategories, openUp, type FilterMode
 import { forgetDataset, lastDatasetId, loadChart, loadAgentEditor, loadFilters, saveAgentEditor, markSuggested, saveChart, saveFilters, wasSuggested } from './spec/chartStore';
 import type { Spec } from './spec/spec';
 import { withMarkShape } from './spec/markShape';
+import { isSankey, sankeyTitle, stagesOf } from './spec/sankey';
 
 /**
  * Everything the app stores about the chart. The chart, the controls and the spec panel are all
@@ -510,7 +511,12 @@ export function App() {
     (edited: Spec) => {
       // Work out what the person changed before any default is added on top of it.
       const paths = editedControlPaths(controls, spec, edited);
-      const next = withDefaultAggregate(spec, withMarkShape(spec, edited, dataset?.schema ?? []));
+      const shaped = withDefaultAggregate(spec, withMarkShape(spec, edited, dataset?.schema ?? []));
+      // A Sankey's title names its stages, so it follows them until the person writes their own.
+      const flow = (s: Spec) => JSON.stringify([s.mark.type, stagesOf(s), s.encoding.size]);
+      const retitle =
+        isSankey(shaped) && flow(spec) !== flow(shaped) && ![...editedPaths, ...paths].includes('title');
+      const next = retitle ? { ...shaped, title: sankeyTitle(shaped) } : shaped;
       dispatch({ type: 'userEdit', spec: next, paths });
       const from = spec.mark.type;
       const to = next.mark.type;

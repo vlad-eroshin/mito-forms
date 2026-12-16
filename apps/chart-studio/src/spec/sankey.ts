@@ -96,6 +96,13 @@ export function flowTitle(size: ChannelDef | undefined): string {
   return `${how[0].toUpperCase()}${how.slice(1)} of ${size.field}`;
 }
 
+/** A title that says what the diagram shows now, for when its stages or measure change by hand. */
+export function sankeyTitle(spec: Spec): string {
+  const path = stagesOf(spec).join(' → ');
+  const size = spec.encoding.size;
+  return !size?.field || size.aggregate === 'count' ? path : `${flowTitle(size)}: ${path}`;
+}
+
 export type Flows = {
   stages: string[];
   /** One entry per value of each stage that takes part in a flow. */
