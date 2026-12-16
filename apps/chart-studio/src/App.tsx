@@ -31,7 +31,7 @@ import {
   type PanelGroup,
 } from './controls/extraControls';
 import { buildLibrary } from './controls/library';
-import { chartShape } from './controls/panelBaseline';
+import { ADVANCED, chartShape } from './controls/panelBaseline';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
 import {
   addFilter,
@@ -173,12 +173,27 @@ export function App() {
   );
   // Sections the person folded or opened by hand, by group. They outlive a rebuilt editor.
   const folded = useRef<Record<string, boolean>>({});
+  // Sections whose "More options" switch is on, by group.
+  const [moreOpen, setMoreOpen] = useState<Record<string, boolean>>({});
+  // Filled in below, once the controls are known; read by the section headers through this ref.
+  const heldBack = useRef<Record<string, number>>({});
+  const moreOpenRef = useRef(moreOpen);
+  moreOpenRef.current = moreOpen;
   const sectionActions = useMemo<SectionActions>(() => {
     const at = (fieldset: string) => agentEditorRef.current.groups.findIndex((_, i) => groupFieldset(i) === fieldset);
     return {
       onFold: (fieldset, collapsed) => {
         const group = agentEditorRef.current.groups[at(fieldset)];
         if (group) folded.current[groupKey(group)] = collapsed;
+      },
+      more: fieldset => {
+        const group = agentEditorRef.current.groups[at(fieldset)];
+        const count = heldBack.current[fieldset] ?? 0;
+        return group && count > 0 ? { count, on: !!moreOpenRef.current[groupKey(group)] } : null;
+      },
+      onMore: fieldset => {
+        const group = agentEditorRef.current.groups[at(fieldset)];
+        if (group) setMoreOpen(open => ({ ...open, [groupKey(group)]: !open[groupKey(group)] }));
       },
       onRemove: fieldset => {
         const index = at(fieldset);
@@ -201,11 +216,28 @@ export function App() {
   const builtIn = useMemo(() => (dataset ? buildControls(dataset.schema) : []), [dataset]);
   // Everything the agent editor can use by name: the full editor's controls and the option library.
   const catalog = useMemo(() => [...builtIn, ...buildLibrary()], [builtIn]);
-  const agentControls = useMemo(() => buildPanelControls(agentEditor.groups, catalog), [agentEditor.groups, catalog]);
+  const allAgentControls = useMemo(() => buildPanelControls(agentEditor.groups, catalog), [agentEditor.groups, catalog]);
+  // An advanced option waits behind its section's switch, unless someone has set it: what the model
+  // or the person touched stays in sight.
+  const touched = [...modelPaths, ...editedPaths].join();
+  const agentControls = useMemo(() => {
+    const set = touched.split(',');
+    const counts: Record<string, number> = {};
+    const shown = allAgentControls.filter(control => {
+      if (!ADVANCED.has(control.name) || set.includes(control.path(spec))) return true;
+      counts[control.fieldset] = (counts[control.fieldset] ?? 0) + 1;
+      const group = agentEditor.groups.find((_, i) => groupFieldset(i) === control.fieldset);
+      return !!group && !!moreOpen[groupKey(group)];
+    });
+    heldBack.current = counts;
+    return shown;
+    // `spec` is read only for paths, which change with the chart's shape, as `touched` does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentEditor.groups, allAgentControls, moreOpen, touched]);
   // Every control on either tab, each once: what the hand-edit and "set by model" bookkeeping reads.
   const controls = useMemo(
-    () => [...catalog, ...agentControls.filter(c => !catalog.some(b => b.name === c.name))],
-    [agentControls, catalog]
+    () => [...catalog, ...allAgentControls.filter(c => !catalog.some(b => b.name === c.name))],
+    [allAgentControls, catalog]
   );
   const declaration = useMemo(() => buildDeclaration(builtIn), [builtIn]);
   // Section titles name the column each element is bound to, so they follow the spec.
@@ -626,7 +658,7 @@ export function App() {
                       </div>
                     ) : (
                       <div data-testid="agent-editor">
-                        {agentControls.length > 0 ? (
+                        {allAgentControls.length > 0 ? (
                           <div className="studio-controls px-3 pb-1">
                             {agentEditor.byApp && (
                               <div className="-mx-3 flex items-center gap-2 border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground" data-testid="by-app">
@@ -644,7 +676,7 @@ export function App() {
                             <SectionContext.Provider value={sectionActions}>
                             <FormEditor<Spec>
                               // The declaration is read once per mount, so changed rows or titles make a new editor.
-                              key={`agent:${datasetId}:${agentControls.map(c => `${c.fieldset}/${c.name}`).join()}:${agentTitles}`}
+                              key={`agent:${datasetId}:${agentControls.map(c => `${c.fieldset}/${c.name}`).join()}:${agentTitles}:${JSON.stringify(moreOpen)}`}
                               editorMetadata={agentDeclaration}
                               initialData={spec}
                               data={spec}

@@ -25,7 +25,13 @@ export const ModelChangedContext = createContext<ReadonlySet<string>>(new Set())
  * What the agent editor's sections can do beyond folding: remember that they were folded, and be
  * taken out whole. Both go by the fieldset's name. Null in the full editor, whose sections do neither.
  */
-export type SectionActions = { onFold: (name: string, collapsed: boolean) => void; onRemove: (name: string) => void };
+export type SectionActions = {
+  onFold: (name: string, collapsed: boolean) => void;
+  onRemove: (name: string) => void;
+  /** How many options the section holds back, and whether they are showing. Null when it holds none back. */
+  more: (name: string) => { count: number; on: boolean } | null;
+  onMore: (name: string) => void;
+};
 export const SectionContext = createContext<SectionActions | null>(null);
 
 /** Takes a row out of the agent editor, by its control name. Supplied by the app. */
@@ -100,6 +106,7 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
   const name = config?.name ?? '';
   // "X axis · Horsepower": the element, then the column it is bound to, set apart.
   const [element, bound] = (legend ?? '').split(' · ');
+  const more = section?.more(name) ?? null;
   return (
     <fieldset className="m-0 -mt-px min-w-0 border-0 p-0">
       {legend &&
@@ -144,7 +151,28 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
         ) : (
           <div className={SECTION}>{legend}</div>
         ))}
-      {!collapsed && <div className="flex flex-col gap-1.5 py-2">{children}</div>}
+      {!collapsed && (
+        <div className="flex flex-col gap-1.5 py-2">
+          {children}
+          {more && (
+            <label className="mt-0.5 flex min-h-7 cursor-pointer items-center gap-2 border-t border-dashed border-border pt-1.5 text-[11.5px] text-muted-foreground">
+              <span className="min-w-0 flex-1">
+                More options
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={more.on}
+                aria-label={`More ${element} options`}
+                onClick={() => section?.onMore(name)}
+                className={`relative h-[18px] w-8 flex-none cursor-pointer rounded-full outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/30 ${more.on ? 'bg-[var(--primary)]' : 'bg-border'}`}
+              >
+                <span className={`absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-[left] ${more.on ? 'left-4' : 'left-0.5'}`} />
+              </button>
+            </label>
+          )}
+        </div>
+      )}
     </fieldset>
   );
 };

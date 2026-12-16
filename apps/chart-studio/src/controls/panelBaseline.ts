@@ -126,3 +126,29 @@ export function chartShape(spec: Spec): string {
   };
   return [spec.mark.type, ...['x', 'y', 'color', 'size', 'facet'].map(channel)].join('|');
 }
+
+const axisAdvanced = (ch: 'x' | 'y') => {
+  const C = ch.toUpperCase();
+  return [`fit${C}`, `${ch}Min`, `${ch}Max`, `${ch}Reverse`, `${ch}AxisPosition`, `${ch}LabelAngle`, `${ch}Format`, `${ch}TickCount`, `${ch}Grid`, `${ch}Labels`];
+};
+
+/**
+ * Options a section keeps behind its "More options" switch: the ones for finishing a chart, as
+ * opposed to the ones for shaping it. What a section shows first is what decides what the chart is.
+ */
+export const ADVANCED: ReadonlySet<string> = new Set([
+  'tooltip',
+  ...axisAdvanced('x'),
+  ...axisAdvanced('y'),
+  'xDateFormat',
+  'colorReverse',
+  'colorLegendTitle',
+  'colorLegendFormat',
+  'sizeLegendTitle',
+  'sizeLegendFormat',
+  'pointShape',
+  'strokeWidth',
+  'lineDash',
+  'cornerRadius',
+  'barSpacing',
+]);
