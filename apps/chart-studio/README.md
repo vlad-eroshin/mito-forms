@@ -33,7 +33,7 @@ The app runs on <http://localhost:5183>.
 echo 'CHART_STUDIO_MODEL=fake' > apps/chart-studio/.env.local
 ```
 
-A stand-in model that understands mark names (`bar`, `line`, `area`, `point`), `heatmap`, `control` (fills the contextual editor), and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
+A stand-in model that understands mark names (`bar`, `line`, `area`, `point`), `heatmap`, `map`, `sankey`, `control` (fills the contextual editor), and `filter`, which sends a filter panel for the first number and category columns. Three phrases exercise the error paths: `broken` sends an invalid spec and repairs it on retry, `hopeless` fails both times, and `bad filter` sends a panel with an unknown component and repairs it. The whole turn pipeline — validation, repair, hand-edit enforcement, failure logging — runs with no credentials and no cost.
 
 ### With a real model
 
@@ -192,6 +192,22 @@ The app adds the rest when it renders (`src/spec/mapRender.ts`): the outlines fr
 Switching to Map by hand keeps what the chart was measuring and puts the dataset's place column in; switching away puts the places on the x axis. The contextual editor gets a Map section in place of the axis sections.
 
 Not covered: points placed by latitude and longitude, and regions other than US states and countries.
+
+
+## Sankey
+
+A dataset gets a **Sankey** mark only when at least two of its columns can be stages: category columns with 2 to 40 distinct values. Rows flow left to right through two to four of them, and a band's thickness is how many rows, or how much of a summed number, take that path.
+
+Vega-Lite has no Sankey mark, so this is the one place the stored spec goes beyond Vega-Lite. Everything particular to it sits on the mark, and `encoding.size` says what a band measures:
+
+```json
+{ "mark": { "type": "sankey", "stages": ["Wildlife Size", "Phase of flight", "Effect Amount of damage"] },
+  "encoding": { "size": { "aggregate": "count", "type": "quantitative" } } }
+```
+
+It is still drawn by Vega-Lite. The app summarises the rows into flows (`src/spec/sankey.ts`), keeps each stage's largest values and merges the rest into "Other", lets `d3-sankey` work out where nodes and bands go, and writes a layered Vega-Lite spec from the result (`src/spec/sankeyRender.ts`): a rectangle per node, an area per band, a text per label, in the layout's own coordinates with the axes off. As with maps, the layers are the app's; what is stored, and what the model writes, is one mark.
+
+The validator checks a Sankey by its own rules (stages are real stage columns, `encoding.size` is a count or a sum, nothing else is encoded) in place of the Vega-Lite schema, then compiles and runs the drawing like any other chart. Switching to Sankey by hand turns the category columns already on the chart into stages; switching away puts the first stage on x, the band size on y and the second stage on colour. While the chart is a Sankey the editors show its own options (stages, band size, values per stage, colours, band opacity, labels, node width and spacing) and hide the ones for axes and legends. Flows run one way and cannot loop, and edge tables with source, target and value columns are not supported.
 
 ## The agent contract
 

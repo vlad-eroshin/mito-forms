@@ -4,7 +4,7 @@ import type { Spec } from '../spec/spec';
  * The parts of a chart the contextual editor is organised by. One group per element the chart has,
  * except `other`, which the model may use for a group of its own naming.
  */
-export const ELEMENTS = ['chart', 'map', 'x', 'y', 'color', 'size', 'marks', 'other'] as const;
+export const ELEMENTS = ['chart', 'map', 'flow', 'x', 'y', 'color', 'size', 'marks', 'other'] as const;
 export type Element = (typeof ELEMENTS)[number];
 
 const MARK_TITLES: Record<string, string> = {
@@ -15,6 +15,7 @@ const MARK_TITLES: Record<string, string> = {
   area: 'Area',
   rect: 'Heatmap cells',
   geoshape: 'Regions',
+  sankey: 'Bands and nodes',
 };
 
 /** What a group is called: the element, and the column it is bound to where it has one. */
@@ -29,6 +30,10 @@ export function elementTitle(element: Element, spec: Spec): string {
       return 'Chart';
     case 'map':
       return `Map${bound('detail')}`;
+    case 'flow': {
+      const stages = Array.isArray(spec.mark.stages) ? spec.mark.stages : [];
+      return stages.length > 0 ? `Flow · ${stages.join(' → ')}` : 'Flow';
+    }
     case 'x':
       return `X axis${bound('x')}`;
     case 'y':
@@ -100,6 +105,18 @@ export function baselineGroups(spec: Spec): BaselineGroup[] {
       { element: 'marks', rows: ['opacity'] },
     ];
   }
+  if (mark === 'sankey') {
+    // A Sankey has no axes either: its stages and what a band measures are the chart.
+    return [
+      { element: 'chart', rows: ['markType', 'title'] },
+      {
+        element: 'flow',
+        rows: ['sankeyStage1', 'sankeyStage2', 'sankeyStage3', 'sankeyStage4', 'sankeyMeasure', 'sankeyMaxPerStage'],
+      },
+      { element: 'color', rows: ['sankeyColorBy', 'sankeyScheme'] },
+      { element: 'marks', rows: ['sankeyOpacity', 'sankeyLabels', 'sankeyNodeWidth', 'sankeyNodePadding'] },
+    ];
+  }
   const groups: BaselineGroup[] = [
     { element: 'chart', rows: ['markType', 'title', 'facetField', 'facetColumns', 'tooltip'] },
     { element: 'x', rows: axisRows('x', spec) },
@@ -139,7 +156,8 @@ export function chartShape(spec: Spec): string {
     const def = spec.encoding[name];
     return def ? `${def.field ?? ''}:${def.type ?? ''}:${def.aggregate ? 'a' : ''}` : '';
   };
-  return [spec.mark.type, ...['x', 'y', 'color', 'size', 'facet', 'detail'].map(channel)].join('|');
+  const stages = Array.isArray(spec.mark.stages) ? spec.mark.stages.join('>') : '';
+  return [spec.mark.type, stages, ...['x', 'y', 'color', 'size', 'facet', 'detail'].map(channel)].join('|');
 }
 
 const axisAdvanced = (ch: 'x' | 'y') => {
@@ -167,4 +185,7 @@ export const ADVANCED: ReadonlySet<string> = new Set([
   'cornerRadius',
   'barSpacing',
   'mapBorder',
+  'sankeyMaxPerStage',
+  'sankeyNodeWidth',
+  'sankeyNodePadding',
 ]);

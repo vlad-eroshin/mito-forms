@@ -1,6 +1,8 @@
 import type { ColumnSchema, Row } from '../data/schema';
 import { isMap } from './map';
 import { mapRenderSpec } from './mapRender';
+import { isSankey } from './sankey';
+import { sankeyRenderSpec } from './sankeyRender';
 
 export type ChannelDef = {
   field?: string;
@@ -148,10 +150,10 @@ export function toRenderSpec(
   rows: Row[],
   sizing: Pick<Sizing, 'width' | 'height' | 'autosize'> & { fillsHeight?: boolean }
 ): Record<string, unknown> {
-  if (isMap(spec)) {
+  if (isMap(spec) || isSankey(spec)) {
     return {
       $schema: VEGA_LITE_SCHEMA,
-      ...mapRenderSpec(spec, rows),
+      ...(isMap(spec) ? mapRenderSpec(spec, rows) : sankeyRenderSpec(spec, rows)),
       width: 'container',
       height: 'container',
       autosize: { type: 'fit', contains: 'padding' },

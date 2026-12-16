@@ -195,8 +195,10 @@ export function extendPanel(groups: PanelGroup[], spec: Spec, catalog: Control[]
     const existing = next.find(group => group.element === baseline.element);
     if (existing) existing.rows.push(...missing);
     else {
-      // A new section goes before the model's own "other" sections, which close the editor.
-      const at = next.findIndex(group => group.element === 'other');
+      // A new section takes its usual place among the elements, so it lands before any section
+      // that comes later in a chart's order, the model's own "other" sections included.
+      const rank = (element: string) => ELEMENTS.indexOf(element as Element);
+      const at = next.findIndex(group => rank(group.element) > rank(baseline.element));
       next.splice(at < 0 ? next.length : at, 0, { element: baseline.element, rows: missing });
     }
   }

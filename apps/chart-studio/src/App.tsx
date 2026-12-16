@@ -33,6 +33,7 @@ import {
   type PanelGroup,
 } from './controls/extraControls';
 import { buildLibrary, fullEditorControls } from './controls/library';
+import { exceptOnSankey } from './controls/sankeyControls';
 import { ADVANCED, chartShape } from './controls/panelBaseline';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
 import {
@@ -217,7 +218,7 @@ export function App() {
   };
   const builtIn = useMemo(() => (dataset ? buildControls(dataset.schema) : []), [dataset]);
   // Everything the contextual editor can use by name: the full editor's controls and the option library.
-  const catalog = useMemo(() => [...builtIn, ...buildLibrary()], [builtIn]);
+  const catalog = useMemo(() => [...builtIn, ...exceptOnSankey(buildLibrary())], [builtIn]);
   const allAgentControls = useMemo(() => buildPanelControls(agentEditor.groups, catalog), [agentEditor.groups, catalog]);
   // An advanced option waits behind its section's switch, unless someone has set it: what the model
   // or the person touched stays in sight.
