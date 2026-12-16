@@ -63,20 +63,6 @@ jobs:
           BRANCH_NAME=$(git for-each-ref --format='%(refname:short)' refs/remotes/origin/HEAD)
           echo "BRANCH_NAME=${BRANCH_NAME#origin/}" >> $GITHUB_ENV
 
-      - name: Commit version bump
-        if: matrix.package == 'bulma'
-        run: |
-          git config --global user.name 'GitHub Actions'
-          git config --global user.email 'github-actions@github.com'
-          git fetch origin main
-          git checkout main
-          git add libs/bulma/package.json
-          git commit -m "chore: bump bulma version to ${GITHUB_REF#refs/tags/bulma-v}"
-          git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git
-          git push origin main
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Build package
         run: pnpm --filter @mito-forms/${{ matrix.package }} build
 
@@ -92,3 +78,19 @@ jobs:
         run: pnpm publish:bulma --access public --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ env.NPM_TOKEN }} 
+
+      # After the publish, so a failed publish leaves main on the version that is on npm.
+      - name: Commit version bump
+        if: matrix.package == 'bulma'
+        run: |
+          git config --global user.name 'GitHub Actions'
+          git config --global user.email 'github-actions@github.com'
+          git fetch origin main
+          git checkout main
+          git add libs/bulma/package.json
+          # Nothing to commit when the tag is pushed again for a version main already carries.
+          git diff --cached --quiet || git commit -m "chore: bump bulma version to ${GITHUB_REF#refs/tags/bulma-v}"
+          git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git
+          git push origin main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
