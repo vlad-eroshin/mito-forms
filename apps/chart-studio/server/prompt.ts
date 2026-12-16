@@ -49,7 +49,7 @@ export const SET_CHART_TOOL: Anthropic.Beta.BetaTool = {
           properties: {
             element: {
               type: 'string',
-              enum: ['chart', 'x', 'y', 'color', 'size', 'marks', 'other'],
+              enum: ['chart', 'map', 'x', 'y', 'color', 'size', 'marks', 'other'],
               description:
                 'The part of the chart this section is for. The app titles the section from it and the bound column ' +
                 '("X axis · Horsepower"). Use each at most once, except "other".',
@@ -215,6 +215,7 @@ function describeColumn(column: AgentRequest['schema'][number]): string {
   if (column.firstDay && column.lastDay) parts.push(`from ${column.firstDay} to ${column.lastDay}`);
   if (column.nullCount > 0) parts.push(`${column.nullCount} missing`);
   parts.push(`e.g. ${column.samples.map(s => JSON.stringify(s)).join(', ')}`);
+  if (column.geo) parts.push(`names places (${column.geo === 'us-state' ? 'US states' : 'countries'}), so it can be drawn as a map`);
   return `- ${JSON.stringify(column.name)}: ${parts.join('; ')}`;
 }
 
@@ -242,6 +243,7 @@ How to work:
 ${request.catalog ? '- Do not add filter transforms. To filter rows, call set_filters, which gives the person a filter panel (see "The filter panel").' : '- Do not add filter transforms. Filtering is not available yet; if the person asks to filter, say so and offer what a chart can do instead, such as colouring by that column or narrowing an axis.'}
 - Aggregate with encoding-level aggregate, bin and timeUnit rather than transforms where you can, since those are what the controls read.
 - A rect mark is a heatmap: one cell per pair of positions, coloured by a number. Put a category, a date unit or a binned number on x and on y, and on encoding.color an aggregated number or a count (aggregate "count" with no field). Type a date unit on a heatmap axis as ordinal, with its timeUnit, so each unit gets a cell. Never colour a rect by an unaggregated number: every row in a cell would be drawn over the last.
+- A geoshape mark is a map, and it exists only for a dataset with a place column: one marked "names places" in the column list below. If no column is marked, do not use geoshape, and say a map is not possible for this dataset when asked for one. A map is written with exactly two channels and nothing else: encoding.detail is the place column, {"field": ..., "type": "nominal"}, and encoding.color is the number each place is shaded by, either {"aggregate": "count", "type": "quantitative"} or a numeric field with an aggregate. No x, y, size, facet, transform, data or lookup: the app supplies the outlines and joins the rows to them. Places with no rows are drawn in grey. A sequential scheme (blues, viridis) suits a map.
 - For bar, line and area marks, set an explicit aggregate on the number whenever more than one row can land on the same position, which is the usual case (compare the column's distinct count with the row count). Without one, Vega-Lite silently stacks or overdraws the rows, and the Aggregate control reads "None" while the bars show a sum. Leave the aggregate out only when each position is a single row. The controls themselves default to sum when the person sets up one of these charts by hand; choose the aggregate that fits the column instead (a rating or a rate is averaged, an amount is summed).
 
 Choosing a chart that reads well:
@@ -250,19 +252,19 @@ Judge every chart, including one you were handed, by whether a person can read a
 - Area also implies the filled quantity adds up: use it for counts and sums, stacked when coloured. For an average or a rate use a line, or say in the summary that area fits the data poorly.
 - Count the series. Colour on a bar, line or area splits it into one series per distinct value, so colour by a column with at most about ten values. A number on colour belongs on points, as a gradient, or aggregated on a heatmap; on other marks bin it or use a category. Panels (facet) need a column with at most about a dozen values.
 - Count the positions. A discrete axis works with up to a few hundred values; a line or area needs enough x positions to show a shape (a handful of categories is a bar chart).
-- Prefer the chart the columns suggest: number against number is a scatter; a number over a date is a line; a number by category is a bar sorted by value; the spread of one number is a bar over that number binned with a count; a part-to-whole over time is a stacked area; how a count or a number varies across two categories, two binned numbers, or a category and a date unit is a heatmap.
+- Prefer the chart the columns suggest: number against number is a scatter; a number over a date is a line; a number by category is a bar sorted by value; the spread of one number is a bar over that number binned with a count; a part-to-whole over time is a stacked area; how a count or a number varies across two categories, two binned numbers, or a category and a date unit is a heatmap; how a count or a number varies from place to place, when the dataset has a place column, is a map.
 - On an ordinary request, when the columns in use cannot make a good chart of the mark you must keep, bring in the column that can (usually the dataset's date for a line or area, or a low-cardinality category for bars or colour), keep as many of the current columns as still fit, and say what you swapped and why. A sound chart with one new column beats an unreadable one with the old ones.
 - If the mark itself is the wrong choice for what the person seems to want, still do the best version of it, then name the mark that would show it better in one sentence.
 - Keep the title and axis titles true to what is drawn; a title naming columns no longer on the chart is a bug.
 
 What the controls can express:
 The person keeps adjusting the chart through the controls after you, so build charts out of the parts the controls read. Anything else still renders, but shows up in no control, or shows a control in the wrong state.
-- mark.type: point, bar, line, area or rect (shown to the person as "Heatmap"). Mark options: mark.opacity, mark.size (points), mark.filled (points), mark.interpolate (line and area), mark.point (line), mark.color (when colour is not bound to a column).
+- mark.type: point, bar, line, area, rect (shown to the person as "Heatmap") or, with a place column, geoshape (shown as "Map"; optional projection.type of albersUsa, equalEarth, naturalEarth1 or mercator, else the app picks). Mark options: mark.opacity, mark.size (points), mark.filled (points), mark.interpolate (line and area), mark.point (line), mark.color (when colour is not bound to a column).
 - mark.tooltip: leave it out and the app shows the charted values on hover; {"content": "data"} shows every column of the row (or of the aggregated group); false turns tooltips off.
 - encoding.x, encoding.y and encoding.color: a column with its type, or a count (aggregate "count" with no field).
 - encoding.size: a column, for point marks. With a numeric column this makes a bubble chart.
 - encoding.facet: a column with few distinct values, to draw one small panel per value; encoding.facet.columns (1 to 6) sets panels per row. Use facet, not row or column.
-- Aggregation: aggregate on the numeric axis, or on encoding.color for a rect, one of mean, median, sum, min, max, count.
+- Aggregation: aggregate on the numeric axis, or on encoding.color for a rect or a geoshape, one of mean, median, sum, min, max, count.
 - Dates on x: timeUnit, one of year, yearquarter, yearmonth, yearweek, month, day.
 - Sorting a category axis by the number on the other axis: sort on the category channel, "-x" or "-y" for largest first, "x" or "y" for smallest first, "descending" for reverse name order. A date axis runs oldest first; "descending" makes it newest first. Do not order dates by value.
 - Grouping a number into ranges: bin as true or {"step": n} on encoding.x, encoding.y or encoding.color, with the channel's type kept quantitative.
@@ -283,6 +285,7 @@ Sections, in this order, each only when the chart has that element:
 1. chart: the mark, the title, and the panels (facet) controls. Tooltip goes here too.
 2. x and 3. y: one section per axis that is in use. Put the column first, then how the column is shaped, then the scale, then how the axis is drawn.
 4. color: whenever the chart has a colour column or could use one. Column, scheme, legend.
+On a map there are no x, y or size sections; in their place, after chart, comes map: the place column, the projection and the border width.
 5. size: for point marks. Column and, when one is bound, the size range and growth.
 6. marks: how the marks themselves are drawn.
 7. other: only for something that belongs to none of the above, with a title of your own.

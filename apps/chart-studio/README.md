@@ -174,6 +174,25 @@ The catalog's sample surface, with every component, renders at `/?a2ui`.
 
 The offline stand-in fills the editor when you type `control`.
 
+## Maps
+
+A dataset gets a **Map** mark only when one of its columns names places. When a dataset loads, each text column is checked against two tables in `src/data/geo.ts`: US states (names and postal abbreviations) and countries. A column counts when at least 70% of its distinct values are in a table. Of the bundled datasets that is `birdstrikes.csv` (`Origin State`) and `gapminder.json` (`country`); for the others the Map button is not drawn, the model is not told a map is possible, and a `geoshape` spec is rejected.
+
+In the stored spec a map is two channels: `encoding.detail` is the place column and `encoding.color` is the number each place is shaded by, a count of rows or an aggregated column.
+
+```json
+{ "mark": { "type": "geoshape" },
+  "encoding": {
+    "detail": { "field": "Origin State", "type": "nominal" },
+    "color": { "aggregate": "count", "type": "quantitative" } } }
+```
+
+The app adds the rest when it renders (`src/spec/mapRender.ts`): the outlines from `vega-datasets`, the projection, and the join from each outline to the rows summarised per place. Places the rows do not mention are drawn in grey. It is the one chart drawn in layers, and the layers are the app's; what the model writes stays a single view.
+
+Switching to Map by hand keeps what the chart was measuring and puts the dataset's place column in; switching away puts the places on the x axis. The agent editor gets a Map section in place of the axis sections.
+
+Not covered: points placed by latitude and longitude, and regions other than US states and countries.
+
 ## The agent contract
 
 Two tools. `set_filters` is described [above](#filters). `set_chart` takes a complete spec, a one-line summary for the user, and a list of declared overrides. The model receives a summary of each column (type, distinct count, range, missing count and five sample values) — never the rows — plus the current spec, the paths you have edited by hand, and a condensed log of earlier turns. Only the current spec travels, so a long conversation does not grow the request.

@@ -4,7 +4,7 @@ import type { Spec } from '../spec/spec';
  * The parts of a chart the agent editor is organised by. One group per element the chart has,
  * except `other`, which the model may use for a group of its own naming.
  */
-export const ELEMENTS = ['chart', 'x', 'y', 'color', 'size', 'marks', 'other'] as const;
+export const ELEMENTS = ['chart', 'map', 'x', 'y', 'color', 'size', 'marks', 'other'] as const;
 export type Element = (typeof ELEMENTS)[number];
 
 const MARK_TITLES: Record<string, string> = {
@@ -14,6 +14,7 @@ const MARK_TITLES: Record<string, string> = {
   line: 'Line',
   area: 'Area',
   rect: 'Heatmap cells',
+  geoshape: 'Regions',
 };
 
 /** What a group is called: the element, and the column it is bound to where it has one. */
@@ -26,6 +27,8 @@ export function elementTitle(element: Element, spec: Spec): string {
   switch (element) {
     case 'chart':
       return 'Chart';
+    case 'map':
+      return `Map${bound('detail')}`;
     case 'x':
       return `X axis${bound('x')}`;
     case 'y':
@@ -85,6 +88,18 @@ export type BaselineGroup = { element: Element; rows: string[] };
 export function baselineGroups(spec: Spec): BaselineGroup[] {
   const mark = spec.mark.type;
   const pointLike = mark === 'point' || mark === 'circle';
+  if (mark === 'geoshape') {
+    // A map has no axes: the places and the number they are shaded by are all there is.
+    return [
+      { element: 'chart', rows: ['markType', 'title', 'tooltip'] },
+      { element: 'map', rows: ['mapRegion', 'mapProjection', 'mapBorder'] },
+      {
+        element: 'color',
+        rows: ['colorField', 'aggregate', 'colorScheme', 'colorReverse', 'colorLegendTitle', 'colorLegendFormat', 'legend'],
+      },
+      { element: 'marks', rows: ['opacity'] },
+    ];
+  }
   const groups: BaselineGroup[] = [
     { element: 'chart', rows: ['markType', 'title', 'facetField', 'facetColumns', 'tooltip'] },
     { element: 'x', rows: axisRows('x', spec) },
@@ -124,7 +139,7 @@ export function chartShape(spec: Spec): string {
     const def = spec.encoding[name];
     return def ? `${def.field ?? ''}:${def.type ?? ''}:${def.aggregate ? 'a' : ''}` : '';
   };
-  return [spec.mark.type, ...['x', 'y', 'color', 'size', 'facet'].map(channel)].join('|');
+  return [spec.mark.type, ...['x', 'y', 'color', 'size', 'facet', 'detail'].map(channel)].join('|');
 }
 
 const axisAdvanced = (ch: 'x' | 'y') => {
@@ -151,4 +166,5 @@ export const ADVANCED: ReadonlySet<string> = new Set([
   'lineDash',
   'cornerRadius',
   'barSpacing',
+  'mapBorder',
 ]);

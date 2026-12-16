@@ -1,4 +1,6 @@
 import type { ColumnSchema, Row } from '../data/schema';
+import { isMap } from './map';
+import { mapRenderSpec } from './mapRender';
 
 export type ChannelDef = {
   field?: string;
@@ -146,6 +148,17 @@ export function toRenderSpec(
   rows: Row[],
   sizing: Pick<Sizing, 'width' | 'height' | 'autosize'> & { fillsHeight?: boolean }
 ): Record<string, unknown> {
+  if (isMap(spec)) {
+    return {
+      $schema: VEGA_LITE_SCHEMA,
+      ...mapRenderSpec(spec, rows),
+      width: 'container',
+      height: 'container',
+      autosize: { type: 'fit', contains: 'padding' },
+      ...(typeof sizing.width === 'number' ? { width: sizing.width, height: sizing.height } : {}),
+      config: mergeConfig(THEME, spec.config ?? {}),
+    };
+  }
   const { title: _title, config, mark, ...rest } = spec;
   const encoding = { ...spec.encoding };
   if (encoding.facet?.field && !encoding.facet.columns) {
