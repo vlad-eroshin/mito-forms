@@ -12,11 +12,13 @@ import {
   changedControlPaths,
   COLUMNS_SOURCE,
   editedControlPaths,
+  FULL_FIELDSETS,
   withDefaultAggregate,
 } from './controls/controls';
 import { buildDeclaration } from './controls/declaration';
 import { ModelChangedContext, RemoveControlContext, SectionContext, studioRegistry, type SectionActions } from './controls/registry';
 import {
+  baselinePanel,
   extendPanel,
   buildPanelControls,
   checkSuggestions,
@@ -30,7 +32,7 @@ import {
   type AgentEditorState,
   type PanelGroup,
 } from './controls/extraControls';
-import { buildLibrary } from './controls/library';
+import { buildLibrary, fullEditorControls } from './controls/library';
 import { ADVANCED, chartShape } from './controls/panelBaseline';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
 import {
@@ -114,7 +116,7 @@ const initialState = (): StudioState => openDataset(lastDatasetId(DATASETS.map(d
 const AUTO_ARRANGE_KEY = 'chart-studio:auto-arrange';
 const FILTERS_OPEN_KEY = 'chart-studio:filters-open';
 const EDITOR_TAB_KEY = 'chart-studio:editor-tab';
-const TAILOR_REQUEST = 'Set up the agent editor for this chart.';
+const TAILOR_REQUEST = 'Set up the contextual editor for this chart.';
 
 // The A2UI renderer is loaded only when the agent has sent a panel to draw.
 const FilterPanel = lazy(() => import('./a2ui/FilterPanel'));
@@ -149,7 +151,7 @@ export function App() {
   // The chart is saved with every change, next to this dataset's conversation.
   useEffect(() => saveChart(datasetId, { spec, editedPaths, modelPaths }), [datasetId, spec, editedPaths, modelPaths]);
 
-  // The agent editor for this dataset, as data: the rows the model chose and the charts it suggests next.
+  // The contextual editor for this dataset, as data: the rows the model chose and the charts it suggests next.
   const [agentEditor, setAgentEditor] = useState<AgentEditorState>(() => loadAgentEditor(datasetId));
   const agentEditorRef = useRef(agentEditor);
   agentEditorRef.current = agentEditor;
@@ -214,7 +216,7 @@ export function App() {
     localStorage.setItem(EDITOR_TAB_KEY, tab);
   };
   const builtIn = useMemo(() => (dataset ? buildControls(dataset.schema) : []), [dataset]);
-  // Everything the agent editor can use by name: the full editor's controls and the option library.
+  // Everything the contextual editor can use by name: the full editor's controls and the option library.
   const catalog = useMemo(() => [...builtIn, ...buildLibrary()], [builtIn]);
   const allAgentControls = useMemo(() => buildPanelControls(agentEditor.groups, catalog), [agentEditor.groups, catalog]);
   // An advanced option waits behind its section's switch, unless someone has set it: what the model
@@ -239,7 +241,7 @@ export function App() {
     () => [...catalog, ...allAgentControls.filter(c => !catalog.some(b => b.name === c.name))],
     [allAgentControls, catalog]
   );
-  const declaration = useMemo(() => buildDeclaration(builtIn), [builtIn]);
+  const declaration = useMemo(() => buildDeclaration(fullEditorControls(builtIn), { fieldsets: FULL_FIELDSETS }), [builtIn]);
   // Section titles name the column each element is bound to, so they follow the spec.
   const agentTitles = agentEditor.groups.map(group => groupTitle(group, spec)).join('|');
   const agentDeclaration = useMemo(
@@ -274,6 +276,16 @@ export function App() {
 
   const info = getDatasetInfo(datasetId);
   const ready = dataset !== null && dataset.info.id === datasetId;
+  // The contextual editor is never empty: until the model has shaped it, the app builds one by rule for
+  // the chart on screen, as soon as the dataset is open.
+  const agentEditorEmpty = agentEditor.groups.length === 0;
+  useEffect(() => {
+    if (!ready || !agentEditorEmpty) return;
+    const groups = baselinePanel(spec, catalog);
+    if (groups.length > 0) commitAgentEditor({ ...agentEditorRef.current, groups, byApp: true });
+    // Only an empty editor is filled; later chart changes extend it where they are made.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, agentEditorEmpty, datasetId]);
 
   // The agent's filter panel, per dataset: its A2UI messages and the values last set in it.
   const [filterPanel, setFilterPanel] = useState<FilterPanelState | null>(() => loadFilters(datasetId));
@@ -432,7 +444,7 @@ export function App() {
         if (trigger?.type === 'suggest' && !quiet) markSuggested(datasetId);
         if (result.spec) {
           const before = stateRef.current;
-          // A panel the model sent replaces the agent editor, once each row has been checked.
+          // A panel the model sent replaces the contextual editor, once each row has been checked.
           const current = agentEditorRef.current;
           let groups = current.groups;
           let byApp = current.byApp;
@@ -506,7 +518,7 @@ export function App() {
         // Keep showing the chart from before the first switch until the arranged one is ready.
         setHeldSpec(held => held ?? spec);
         void startTurn('', { spec: next, editedPaths: union(editedPaths, paths) }, { type: 'mark_switch', from, to });
-      } else if (agentEditorRef.current.groups.length > 0 && chartShape(spec) !== chartShape(next)) {
+      } else if (chartShape(spec) !== chartShape(next)) {
         // No model turn follows this change, so the app adds what the new chart calls for by rule.
         const extended = extendPanel(agentEditorRef.current.groups, next, catalog);
         if (extended.changed) commitAgentEditor({ ...agentEditorRef.current, groups: extended.groups, byApp: true });
@@ -610,7 +622,7 @@ export function App() {
             <div role="tablist" aria-label="Chart editor" className="flex flex-none border-b border-border text-[12px]">
               {(
                 [
-                  ['agent', 'Agent editor', 'A short editor the agent builds for the chart you are looking at'],
+                  ['agent', 'Contextual editor', 'A short editor the agent builds for the chart you are looking at'],
                   ['full', 'Full editor', 'Every chart option'],
                 ] as const
               ).map(([tab, label, title]) => (
@@ -662,7 +674,7 @@ export function App() {
                           <div className="studio-controls px-3 pb-1">
                             {agentEditor.byApp && (
                               <div className="-mx-3 flex items-center gap-2 border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground" data-testid="by-app">
-                                <span className="min-w-0 flex-1">Extended by rule after the chart changed.</span>
+                                <span className="min-w-0 flex-1">Built by rule for this chart.</span>
                                 <button
                                   type="button"
                                   disabled={pending !== null}

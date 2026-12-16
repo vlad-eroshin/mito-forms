@@ -22,7 +22,7 @@ const SECTION =
 export const ModelChangedContext = createContext<ReadonlySet<string>>(new Set());
 
 /**
- * What the agent editor's sections can do beyond folding: remember that they were folded, and be
+ * What the contextual editor's sections can do beyond folding: remember that they were folded, and be
  * taken out whole. Both go by the fieldset's name. Null in the full editor, whose sections do neither.
  */
 export type SectionActions = {
@@ -34,7 +34,7 @@ export type SectionActions = {
 };
 export const SectionContext = createContext<SectionActions | null>(null);
 
-/** Takes a row out of the agent editor, by its control name. Supplied by the app. */
+/** Takes a row out of the contextual editor, by its control name. Supplied by the app. */
 export const RemoveControlContext = createContext<(path: string) => void>(() => {});
 
 /**
@@ -52,7 +52,7 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
       type="button"
       onClick={() => removeControl(removable)}
       aria-label={`Remove the ${label} control`}
-      title="Take this out of the agent editor. The chart keeps its value."
+      title="Take this out of the contextual editor. The chart keeps its value."
       className="flex-none cursor-pointer rounded px-1 text-[13px] leading-none text-faint opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100"
     >
       ×
@@ -141,7 +141,7 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
                 type="button"
                 onClick={() => section.onRemove(name)}
                 aria-label={`Remove the ${element} section`}
-                title="Take this section out of the agent editor. The chart keeps its values."
+                title="Take this section out of the contextual editor. The chart keeps its values."
                 className="flex-none cursor-pointer rounded px-1 text-[13px] font-normal leading-none text-faint opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100"
               >
                 ×

@@ -18,7 +18,7 @@ import {
 import type { Element } from './panelBaseline';
 
 /**
- * Options the full editor does not carry, ready for the agent editor to use by name. Like the full
+ * Options the full editor does not carry, ready for the contextual editor to use by name. Like the full
  * editor's own controls, each is authored once: a label, an input, a place in the spec and a
  * condition. The model chooses among them; it does not design them.
  *
@@ -283,4 +283,20 @@ export function buildLibrary(): Control[] {
       field: { type: 'slider', label: 'Bar spacing', minValue: 0, maxValue: 0.9, step: 0.05, dataPath: 'config.scale.bandPaddingInner', default: 0.1 },
     }),
   ];
+}
+
+/** Where each element's library options sit in the Full editor. */
+const FULL_SECTION: Record<string, string> = { x: 'xAxis', y: 'yAxis', color: 'look', size: 'size', marks: 'mark', map: 'mark' };
+
+/**
+ * The Full editor's controls: the built-in ones and every library option, so that it never offers
+ * less than the contextual editor can. The axis options are told apart by their section, so the one
+ * "Axes" section becomes one per axis.
+ */
+export function fullEditorControls(builtIn: Control[]): Control[] {
+  const placed = builtIn.map(control =>
+    control.fieldset === 'axes' ? { ...control, fieldset: /^y|Y$/.test(control.name) ? 'yAxis' : 'xAxis' } : control
+  );
+  const library = buildLibrary().map(control => ({ ...control, fieldset: FULL_SECTION[control.fieldset] ?? control.fieldset }));
+  return [...placed, ...library];
 }

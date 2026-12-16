@@ -66,12 +66,12 @@ export function checkExtraControl(candidate: unknown, builtInPaths: string[]): E
 }
 
 /**
- * One row of the agent editor. The model either names a control the app already has (`use`: one of
+ * One row of the contextual editor. The model either names a control the app already has (`use`: one of
  * the full editor's, or one from the option library, which brings its logic and conditions with
  * it) or describes a new one over a spec path.
  */
 export type PanelRow = { use: string } | ExtraControl;
-/** A section of the agent editor: the options for one element of the chart. */
+/** A section of the contextual editor: the options for one element of the chart. */
 export type PanelGroup = {
   element: Element;
   /** Only for `other`, which has no name of its own. */
@@ -82,7 +82,7 @@ export type PanelGroup = {
 };
 /** A chart worth looking at next: a short label and the request that makes it. */
 export type Suggestion = { label: string; prompt: string };
-/** Everything the agent editor shows, kept per dataset. */
+/** Everything the contextual editor shows, kept per dataset. */
 export type AgentEditorState = {
   groups: PanelGroup[];
   suggestions: Suggestion[];
@@ -128,7 +128,7 @@ export function resolvePanel(
     let group = groups.find(existing => groupKey(existing) === key);
     if (!group) {
       if (groups.length >= MAX_GROUPS) {
-        rejected.push(`${title ?? element}: the agent editor holds at most ${MAX_GROUPS} sections.`);
+        rejected.push(`${title ?? element}: the contextual editor holds at most ${MAX_GROUPS} sections.`);
         continue;
       }
       group = { element, ...(title && element === 'other' ? { title } : {}), ...(g.open === false ? { open: false } : {}), rows: [] };
@@ -214,10 +214,10 @@ export function checkSuggestions(proposed: unknown): Suggestion[] {
     .slice(0, 3);
 }
 
-/** Fieldset name of the agent editor's n-th section. */
+/** Fieldset name of the contextual editor's n-th section. */
 export const groupFieldset = (index: number) => `group${index}`;
 
-/** The agent editor's rows as controls, each in its section's fieldset, in the order given. */
+/** The contextual editor's rows as controls, each in its section's fieldset, in the order given. */
 export function buildPanelControls(groups: PanelGroup[], catalog: Control[]): Control[] {
   return groups.flatMap((group, index) =>
     group.rows.flatMap(row => {

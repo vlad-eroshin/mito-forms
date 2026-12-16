@@ -121,7 +121,7 @@ function TurnView({ turn, onUndo }: { turn: Turn; onUndo?: () => void }) {
       )}
       {turn.controlsAdded && turn.controlsAdded.length > 0 && (
         <div className="text-[11px] text-muted-foreground" data-testid="turn-controls">
-          Added to the agent editor: {turn.controlsAdded.slice(0, 5).join(', ')}
+          Added to the contextual editor: {turn.controlsAdded.slice(0, 5).join(', ')}
           {turn.controlsAdded.length > 5 ? ` and ${turn.controlsAdded.length - 5} more` : ''}.
         </div>
       )}

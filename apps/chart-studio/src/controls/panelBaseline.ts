@@ -1,7 +1,7 @@
 import type { Spec } from '../spec/spec';
 
 /**
- * The parts of a chart the agent editor is organised by. One group per element the chart has,
+ * The parts of a chart the contextual editor is organised by. One group per element the chart has,
  * except `other`, which the model may use for a group of its own naming.
  */
 export const ELEMENTS = ['chart', 'map', 'x', 'y', 'color', 'size', 'marks', 'other'] as const;
@@ -81,7 +81,7 @@ const axisRows = (ch: 'x' | 'y', spec: Spec): string[] => {
 export type BaselineGroup = { element: Element; rows: string[] };
 
 /**
- * The agent editor the app builds by itself, by rule, for whatever chart is on screen: one group
+ * The contextual editor the app builds by itself, by rule, for whatever chart is on screen: one group
  * per element, each with every option that element has. It stands in when the chart changed and
  * the model said nothing about the editor. Rows that do not apply hide through their conditions.
  */

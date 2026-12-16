@@ -11,7 +11,7 @@ import { toMap } from '../src/spec/map.js';
  *   "bar" / "line" / "area" / "point"  switch the mark
  *   "heatmap"                           lays the chart out as a heatmap
  *   "map"                               lays the chart out as a map, when the dataset has a place column
- *   "control"                           fills the agent editor: a section per chart element, one of its own, and two suggestions
+ *   "control"                           fills the contextual editor: a section per chart element, one of its own, and two suggestions
  *   "broken"                            sends a spec with an unknown field, then repairs it
  *   "hopeless"                          sends a broken spec even on the retry
  *   "filter"                            shows a filter panel for the first number and category columns
@@ -38,7 +38,7 @@ export function fakeModel(request: AgentRequest): AgentResponse {
   if (request.trigger) {
     return { ...base, text: 'The chart already works; no change needed.' };
   }
-  if (text.includes('control') || text.includes('agent editor')) {
+  if (text.includes('control') || text.includes('contextual editor') || text.includes('agent editor')) {
     const spec = { ...request.spec, mark: { ...request.spec.mark, strokeWidth: 2 } };
     // The same sections the app builds by rule, plus the things only a model sends.
     const panel: unknown[] = baselineGroups(spec).map(({ element, rows }, index) => ({
@@ -60,7 +60,7 @@ export function fakeModel(request: AgentRequest): AgentResponse {
     });
     return {
       ...base,
-      text: 'Set up the agent editor for this chart.',
+      text: 'Set up the contextual editor for this chart.',
       setChart: {
         spec,
         overrides: [],
