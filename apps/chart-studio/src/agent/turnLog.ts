@@ -33,6 +33,8 @@ export type Turn = {
   filterErrors?: string[];
   /** Labels of the controls this turn brought into the contextual editor. */
   controlsAdded?: string[];
+  /** What the turn did to the contextual editor, in the agent's words. Shown as part of its reply. */
+  editorNote?: string;
   /** Controls the model proposed that could not be shown, each with the reason. */
   controlsRejected?: string[];
   model?: string;

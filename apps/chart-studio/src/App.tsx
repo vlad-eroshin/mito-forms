@@ -16,12 +16,13 @@ import {
   withDefaultAggregate,
 } from './controls/controls';
 import { buildDeclaration } from './controls/declaration';
-import { ModelChangedContext, RemoveControlContext, SectionContext, studioRegistry, type SectionActions } from './controls/registry';
+import { ArrivalContext, ModelChangedContext, NO_ARRIVAL, RemoveControlContext, SectionContext, studioRegistry, type Arrival, type SectionActions } from './controls/registry';
 import {
   baselinePanel,
   extendPanel,
   buildPanelControls,
   checkSuggestions,
+  describeEditorChange,
   groupFieldset,
   groupKey,
   groupTitle,
@@ -30,6 +31,7 @@ import {
   rowLabel,
   rowName,
   type AgentEditorState,
+  type EditorChange,
   type PanelGroup,
 } from './controls/extraControls';
 import { buildLibrary, fullEditorControls } from './controls/library';
@@ -166,6 +168,22 @@ export function App() {
     },
     [datasetId]
   );
+  // What a turn has just added to the editor, held long enough to be seen coming in.
+  const [arrival, setArrival] = useState<Arrival>(NO_ARRIVAL);
+  const arrivalTimer = useRef<number | undefined>(undefined);
+  const announce = useCallback((groups: PanelGroup[], change: EditorChange) => {
+    const fresh = new Map<string, number>();
+    const grown = new Map<string, number>();
+    // One sequence down the panel: each section that changed comes in after the one above it.
+    let order = 0;
+    groups.forEach((group, index) => {
+      if (change.sections.includes(groupKey(group))) fresh.set(groupFieldset(index), order++);
+      else if (change.grown.includes(groupKey(group))) grown.set(groupFieldset(index), order++);
+    });
+    window.clearTimeout(arrivalTimer.current);
+    setArrival({ sections: fresh, grown, rows: new Set(change.rows) });
+    arrivalTimer.current = window.setTimeout(() => setArrival(NO_ARRIVAL), order * 300 + 1800);
+  }, []);
   const removeAgentRow = useCallback(
     (name: string) =>
       commitAgentEditor({
@@ -471,6 +489,13 @@ export function App() {
             groups = extended.groups;
             byApp = byApp || extended.changed;
           }
+          if (groups !== current.groups) {
+            const change = describeEditorChange(current.groups, groups, catalog, result.spec);
+            if (change.note) {
+              result.turn.editorNote = change.note;
+              announce(groups, change);
+            }
+          }
           if (groups !== current.groups || result.proposedSuggestions) {
             commitAgentEditor({
               groups,
@@ -705,6 +730,7 @@ export function App() {
                               </div>
                             )}
                             <SectionContext.Provider value={sectionActions}>
+                            <ArrivalContext.Provider value={arrival}>
                             <FormEditor<Spec>
                               // The declaration is read once per mount, so changed rows or titles make a new editor.
                               key={`agent:${datasetId}:${agentControls.map(c => `${c.fieldset}/${c.name}`).join()}:${agentTitles}:${JSON.stringify(moreOpen)}`}
@@ -716,6 +742,7 @@ export function App() {
                               componentRegistry={studioRegistry}
                               contextParams={spec as ParamsMap}
                             />
+                            </ArrivalContext.Provider>
                             </SectionContext.Provider>
                           </div>
                         ) : (

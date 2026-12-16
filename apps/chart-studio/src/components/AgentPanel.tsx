@@ -79,12 +79,19 @@ function TurnView({ turn, onUndo }: { turn: Turn; onUndo?: () => void }) {
           {turn.user}
         </div>
       )}
-      {turn.assistant && (
+      {(turn.assistant || turn.editorNote) && (
         <div
           data-testid="reply"
           className="flex flex-col gap-2 rounded-[9px] border border-border bg-background px-3 py-2 text-[13px] leading-normal"
         >
-          <Markdown components={MARKDOWN}>{turn.assistant}</Markdown>
+          {turn.assistant && <Markdown components={MARKDOWN}>{turn.assistant}</Markdown>}
+          {turn.editorNote && (
+            // What the turn did to the editor on the left, said where the person is already reading.
+            <p className="m-0 flex gap-1.5 text-violet-900" data-testid="editor-note">
+              <span aria-hidden="true" className="flex-none text-violet-400">←</span>
+              <span>{turn.editorNote}</span>
+            </p>
+          )}
         </div>
       )}
       {note && <div className={`text-[11px] font-medium ${TONE[note.tone]}`}>{note.text}</div>}
@@ -120,7 +127,8 @@ function TurnView({ turn, onUndo }: { turn: Turn; onUndo?: () => void }) {
           ))}
         </ul>
       )}
-      {turn.controlsAdded && turn.controlsAdded.length > 0 && (
+      {!turn.editorNote && turn.controlsAdded && turn.controlsAdded.length > 0 && (
+        // Turns stored before the agent said this itself.
         <div className="text-[11px] text-muted-foreground" data-testid="turn-controls">
           Added to the contextual editor: {turn.controlsAdded.slice(0, 5).join(', ')}
           {turn.controlsAdded.length > 5 ? ` and ${turn.controlsAdded.length - 5} more` : ''}.
