@@ -918,7 +918,7 @@ export function App() {
                 </div>
               </section>
             )}
-            {ready && <ChartView spec={heldSpec ?? spec} rows={visibleRows} schema={dataset.schema} fit={fitChart} onScrollsChange={setChartScrolls} busy={pending?.auto ? pending.text : null} />}
+            {ready && <ChartView spec={heldSpec ?? spec} rows={visibleRows} schema={dataset.schema} fit={fitChart} onScrollsChange={setChartScrolls} busy={pending ? (pending.auto ? pending.text : 'Working on your request…') : null} />}
             {showSpec && (
               <div id="spec-panel" className="flex-none">
                 <SpecPanel spec={spec} />
