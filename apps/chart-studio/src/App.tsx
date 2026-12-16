@@ -692,11 +692,26 @@ export function App() {
                 </button>
               ))}
             </div>
+            <div className="relative flex min-h-0 flex-1 flex-col">
+            {pending !== null && (
+              // The agent may be about to change these controls, so they wait with the chart.
+              <div
+                role="status"
+                data-testid="editor-busy"
+                className="absolute inset-0 z-10 flex cursor-progress items-start justify-center bg-card/70 pt-16 text-[12px] text-muted-foreground"
+              >
+                <span className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 shadow-sm">
+                  <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-border border-t-primary" />
+                  The agent is working…
+                </span>
+              </div>
+            )}
             {/* `relative` keeps the selects' hidden native inputs inside this scroll area. */}
             <div
               id="editor-panel"
               role="tabpanel"
               aria-labelledby={`editor-tab-${editorTab}`}
+              inert={pending !== null}
               className="relative min-h-0 flex-1 overflow-y-auto"
             >
               {ready && (
@@ -769,6 +784,7 @@ export function App() {
                   </RemoveControlContext.Provider>
                 </ModelChangedContext.Provider>
               )}
+            </div>
             </div>
           </aside>
 
