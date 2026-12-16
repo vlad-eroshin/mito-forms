@@ -46,7 +46,7 @@ import { rendererCatalog } from './a2ui/catalogInfo';
 import { applyFilters, filterHistograms, listCategories, openUp, type FilterModel, type FilterPanelState } from './filters/filters';
 import { forgetDataset, lastDatasetId, loadChart, loadAgentEditor, loadFilters, saveAgentEditor, markSuggested, saveChart, saveFilters, wasSuggested } from './spec/chartStore';
 import type { Spec } from './spec/spec';
-import { withHeatmapShape } from './spec/heatmap';
+import { withMarkShape } from './spec/markShape';
 
 /**
  * Everything the app stores about the chart. The chart, the controls and the spec panel are all
@@ -496,7 +496,7 @@ export function App() {
     (edited: Spec) => {
       // Work out what the person changed before any default is added on top of it.
       const paths = editedControlPaths(controls, spec, edited);
-      const next = withDefaultAggregate(spec, withHeatmapShape(spec, edited));
+      const next = withDefaultAggregate(spec, withMarkShape(spec, edited, dataset?.schema ?? []));
       dispatch({ type: 'userEdit', spec: next, paths });
       const from = spec.mark.type;
       const to = next.mark.type;

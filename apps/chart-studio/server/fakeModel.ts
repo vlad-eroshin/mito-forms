@@ -1,6 +1,7 @@
 import type { AgentRequest, AgentResponse } from '../src/agent/protocol';
 import { baselineGroups } from '../src/controls/panelBaseline.js';
 import { toHeatmap } from '../src/spec/heatmap.js';
+import { toMap } from '../src/spec/map.js';
 
 /**
  * A stand-in for the model, used when CHART_STUDIO_MODEL=fake. It lets the whole turn pipeline
@@ -9,6 +10,7 @@ import { toHeatmap } from '../src/spec/heatmap.js';
  * It understands a handful of phrases and nothing else:
  *   "bar" / "line" / "area" / "point"  switch the mark
  *   "heatmap"                           lays the chart out as a heatmap
+ *   "map"                               lays the chart out as a map, when the dataset has a place column
  *   "control"                           fills the agent editor: a section per chart element, one of its own, and two suggestions
  *   "broken"                            sends a spec with an unknown field, then repairs it
  *   "hopeless"                          sends a broken spec even on the retry
@@ -69,6 +71,12 @@ export function fakeModel(request: AgentRequest): AgentResponse {
         ],
       },
     };
+  }
+  if (/\bmap\b/.test(text)) {
+    const spec = toMap(request.spec, request.schema);
+    return spec === request.spec
+      ? { ...base, text: 'This dataset has no column that names places, so it cannot be drawn as a map.' }
+      : { ...base, text: 'Laid the chart out as a map.', setChart: { spec, overrides: [] } };
   }
   if (text.includes('heatmap')) {
     return { ...base, text: 'Laid the chart out as a heatmap.', setChart: { spec: toHeatmap(request.spec), overrides: [] } };

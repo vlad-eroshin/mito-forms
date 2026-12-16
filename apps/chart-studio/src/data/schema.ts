@@ -1,3 +1,5 @@
+import { detectGeo, type GeoKind } from './geo';
+
 export type Row = Record<string, unknown>;
 
 export type ColumnType = 'quantitative' | 'nominal' | 'ordinal' | 'temporal';
@@ -16,6 +18,8 @@ export type ColumnSchema = {
   firstDay?: string;
   lastDay?: string;
   samples: (string | number | boolean)[];
+  /** Set when the values name places a map can draw. */
+  geo?: GeoKind;
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
@@ -106,6 +110,7 @@ function deriveColumn(name: string, rows: Row[]): ColumnSchema {
     .map(v => (typeof v === 'number' || typeof v === 'boolean' ? v : String(v)));
 
   const isNumeric = type === 'quantitative' || type === 'ordinal';
+  const geo = type === 'nominal' ? detectGeo(distinct) : undefined;
   return {
     name,
     type,
@@ -114,5 +119,6 @@ function deriveColumn(name: string, rows: Row[]): ColumnSchema {
     ...(isNumeric && numbers > 0 ? { min, max } : {}),
     ...(type === 'temporal' && firstDay ? { firstDay, lastDay } : {}),
     samples,
+    ...(geo ? { geo } : {}),
   };
 }

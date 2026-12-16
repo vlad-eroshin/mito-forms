@@ -73,15 +73,3 @@ export function fromHeatmap(spec: Spec, mark: string): Spec {
 function dropEmpty(encoding: Spec['encoding']): Spec['encoding'] {
   return Object.fromEntries(Object.entries(encoding).filter(([, channel]) => channel !== undefined));
 }
-
-/**
- * Applied when the person switches the mark by hand: into a heatmap or out of one, the channels
- * are rearranged so the chart that appears is a sensible one. Any other switch is left alone.
- */
-export function withHeatmapShape(before: Spec, after: Spec): Spec {
-  const was = before.mark.type === HEATMAP_MARK;
-  const is = after.mark.type === HEATMAP_MARK;
-  if (is && !was) return toHeatmap(after);
-  if (was && !is) return fromHeatmap(after, after.mark.type);
-  return after;
-}

@@ -12,6 +12,8 @@ import {
 import type { ColumnSchema } from '../data/schema';
 import { DEFAULT_FACET_COLUMNS, type ChannelDef, type Spec } from '../spec/spec';
 import { HEATMAP_MARK } from '../spec/heatmap';
+import { geoColumns, MAP_MARK } from '../spec/map';
+import { GEO_LABEL } from '../data/geo';
 
 /**
  * One chart control: a mito-forms field bound to a place in the Vega-Lite spec.
@@ -116,7 +118,9 @@ export const CONDITIONS = {
     ` || (${X}.bin && ${isQuantitative(Y)}) || (${Y}.bin && ${isQuantitative(X)})` +
     ` || ${X}.aggregate || ${Y}.aggregate` +
     // A heatmap summarises the number on colour, not one on an axis.
-    ` || (${MARK} == '${HEATMAP_MARK}' && (${isQuantitative('_CONTEXT.encoding.color')} || _CONTEXT.encoding.color.aggregate))`,
+    ` || (${MARK} == '${HEATMAP_MARK}' && (${isQuantitative('_CONTEXT.encoding.color')} || _CONTEXT.encoding.color.aggregate))` +
+    // A map summarises the rows of each place the same way.
+    ` || (${MARK} == '${MAP_MARK}' && _CONTEXT.encoding.color.field)`,
   /** A category on one axis and a number on the other: the categories can be ordered by the number. */
   canSort:
     `(${oneOf(`${X}.type`, ['nominal', 'ordinal'])} && ${isQuantitative(Y)})` +
@@ -140,6 +144,9 @@ export const CONDITIONS = {
   faceted: '_CONTEXT.encoding.facet.field',
   colorUnbound: not('_CONTEXT.encoding.color.field || _CONTEXT.encoding.color.aggregate'),
   isHeatmap: `${MARK} == '${HEATMAP_MARK}'`,
+  isMap: `${MARK} == '${MAP_MARK}'`,
+  /** A map has no axes: its positions come from the outlines. */
+  hasAxes: `${MARK} != '${MAP_MARK}'`,
 };
 
 // --- Helpers -------------------------------------------------------------------------------------
@@ -160,7 +167,7 @@ export function measureAxis(spec: Spec): 'x' | 'y' {
 
 /** The channel an aggregate applies to: colour on a heatmap, the measure axis on anything else. */
 const measureChannel = (spec: Spec): 'x' | 'y' | 'color' =>
-  spec.mark.type === HEATMAP_MARK ? 'color' : measureAxis(spec);
+  spec.mark.type === HEATMAP_MARK || spec.mark.type === MAP_MARK ? 'color' : measureAxis(spec);
 
 /** The axis holding the categories when the other holds the number; the target of sort. */
 const categoryAxis = (spec: Spec): 'x' | 'y' => (measureAxis(spec) === 'y' ? 'x' : 'y');
@@ -318,6 +325,7 @@ function binControls(channel: 'x' | 'y' | 'color', label: string, numeric: strin
 export function buildControls(schema: ColumnSchema[]): Control[] {
   const numeric = schema.filter(column => column.type === 'quantitative').map(column => column.name);
   const dates = schema.filter(column => column.type === 'temporal').map(column => column.name);
+  const places = geoColumns(schema);
   /** A date column on one axis and a number on the other, however the spec types the date. */
   const dateCategory =
     `(${oneOf(`${X}.field`, dates)} && ${isQuantitative(Y)} && ${not(`${Y}.bin`)})` +
@@ -337,6 +345,8 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
           ['line', 'Line'],
           ['area', 'Area'],
           [HEATMAP_MARK, 'Heatmap'],
+          // Offered only when the dataset has a column whose values name places.
+          ...(places.length > 0 ? ([[MAP_MARK, 'Map']] as [string, string][]) : []),
         ]),
       },
     }),
@@ -344,6 +354,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       name: 'xField',
       fieldset: 'chart',
       path: () => 'encoding.x.field',
+      render: CONDITIONS.hasAxes,
       field: { type: 'select', label: 'X field', dataBindings: columnOptions() },
       read: spec => channelFieldValue(spec.encoding.x),
       write: (spec, value) => bindChannel(spec, 'x', String(value), schema),
@@ -352,6 +363,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       name: 'yField',
       fieldset: 'chart',
       path: () => 'encoding.y.field',
+      render: CONDITIONS.hasAxes,
       field: {
         type: 'select',
         label: 'Y field',
@@ -377,9 +389,43 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
         const next = bindChannel(spec, 'color', String(value), schema);
         // A heatmap cell covers many rows, so a number it is coloured by has to be summarised.
         const number = next.encoding.color?.field && next.encoding.color.type === 'quantitative';
-        return spec.mark.type === HEATMAP_MARK && number ? setPath(next, 'encoding.color.aggregate', 'mean') : next;
+        const summarised = spec.mark.type === HEATMAP_MARK || spec.mark.type === MAP_MARK;
+        return summarised && number ? setPath(next, 'encoding.color.aggregate', 'mean') : next;
       },
     }),
+    // Map: only for a dataset with a place column, and only while the chart is a map.
+    ...(places.length > 0
+      ? [
+          custom({
+            name: 'mapRegion',
+            fieldset: 'chart',
+            path: () => 'encoding.detail.field',
+            render: CONDITIONS.isMap,
+            field: {
+              type: 'select',
+              label: 'Places from',
+              options: places.map(column => ({ value: column.name, label: `${column.name} (${GEO_LABEL[column.geo!]})` })),
+            },
+            read: spec => spec.encoding.detail?.field ?? places[0].name,
+            write: (spec, value) => setPath(spec, 'encoding.detail', { field: String(value), type: 'nominal' }),
+          }),
+          pathSelect({
+            name: 'mapProjection',
+            fieldset: 'chart',
+            label: 'Projection',
+            path: 'projection.type',
+            render: CONDITIONS.isMap,
+            fallback: NONE,
+            choices: [
+              [NONE, 'Automatic'],
+              ['albersUsa', 'Albers USA'],
+              ['equalEarth', 'Equal Earth'],
+              ['naturalEarth1', 'Natural Earth'],
+              ['mercator', 'Mercator'],
+            ],
+          }),
+        ]
+      : []),
     custom({
       name: 'sizeField',
       fieldset: 'chart',
@@ -398,6 +444,7 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
       name: 'facetField',
       fieldset: 'chart',
       path: () => 'encoding.facet.field',
+      render: CONDITIONS.hasAxes,
       // One small chart per value of the column, sharing axes.
       field: {
         type: 'select',

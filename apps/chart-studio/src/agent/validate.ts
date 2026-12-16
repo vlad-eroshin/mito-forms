@@ -1,4 +1,5 @@
 import type { ColumnSchema, Row } from '../data/schema';
+import { geoColumns, isMap } from '../spec/map';
 import { toRenderSpec, type Spec } from '../spec/spec';
 
 export type ValidationResult = { ok: true; spec: Spec } | { ok: false; errors: string[] };
@@ -42,6 +43,9 @@ export async function validateSpec(candidate: unknown, schema: ColumnSchema[], r
   const fields = checkFields(spec, schema);
   if (fields.length > 0) return { ok: false, errors: fields };
 
+  const map = checkMap(spec, schema);
+  if (map.length > 0) return { ok: false, errors: map };
+
   const scales = checkScales(spec, schema);
   if (scales.length > 0) return { ok: false, errors: scales };
 
@@ -72,6 +76,37 @@ function checkShape(spec: Spec): string[] {
   if (Array.isArray(spec.transform) && spec.transform.some(t => t && typeof t === 'object' && 'filter' in t)) {
     errors.push('Filter transforms are not allowed; filtering is not available yet.');
   }
+  return errors;
+}
+
+/**
+ * A map needs a column whose values name places, and it has no axes. Without the first there is
+ * nothing to draw; with axes left in, the controls would show options the map ignores.
+ */
+function checkMap(spec: Spec, schema: ColumnSchema[]): string[] {
+  if (!isMap(spec)) return [];
+  const places = geoColumns(schema).map(column => column.name);
+  if (places.length === 0) {
+    return ['This dataset has no column that names places, so it cannot be drawn as a map. Use another mark.'];
+  }
+  const errors: string[] = [];
+  const place = spec.encoding.detail?.field;
+  if (!place || !places.includes(place)) {
+    errors.push(
+      `A geoshape map needs encoding.detail set to a place column, {"field": ..., "type": "nominal"}. ` +
+        `Place columns are: ${places.map(name => JSON.stringify(name)).join(', ')}.`
+    );
+  }
+  const color = spec.encoding.color;
+  if (!color?.aggregate) {
+    errors.push(
+      'A geoshape map needs encoding.color to be a summarised number: {"aggregate": "count", "type": "quantitative"}, ' +
+        'or a numeric field with an aggregate (mean, median, sum, min, max).'
+    );
+  }
+  const extra = ['x', 'y', 'size', 'facet', 'longitude', 'latitude'].filter(channel => spec.encoding[channel]);
+  if (extra.length > 0) errors.push(`A geoshape map takes only encoding.detail and encoding.color; remove ${extra.join(', ')}.`);
+  if (Array.isArray(spec.transform) && spec.transform.length > 0) errors.push('A geoshape map takes no transforms; the app joins the rows to the outlines.');
   return errors;
 }
 

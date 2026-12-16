@@ -232,6 +232,14 @@ export function buildLibrary(): Control[] {
     }),
     pathSwitch({ name: 'colorReverse', fieldset: 'color', label: 'Reverse colours', path: 'encoding.color.scale.reverse', fallback: false, render: CONDITIONS.colorBound }),
 
+    // Map.
+    declared({
+      name: 'mapBorder',
+      fieldset: 'map',
+      render: CONDITIONS.isMap,
+      field: { type: 'slider', label: 'Border width', minValue: 0, maxValue: 3, step: 0.25, dataPath: 'mark.strokeWidth', default: 0.5 },
+    }),
+
     // Marks.
     pathSelect({
       name: 'pointShape',
