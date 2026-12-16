@@ -12,11 +12,13 @@ import {
   changedControlPaths,
   COLUMNS_SOURCE,
   editedControlPaths,
+  FULL_FIELDSETS,
   withDefaultAggregate,
 } from './controls/controls';
 import { buildDeclaration } from './controls/declaration';
 import { ModelChangedContext, RemoveControlContext, SectionContext, studioRegistry, type SectionActions } from './controls/registry';
 import {
+  baselinePanel,
   extendPanel,
   buildPanelControls,
   checkSuggestions,
@@ -30,7 +32,7 @@ import {
   type AgentEditorState,
   type PanelGroup,
 } from './controls/extraControls';
-import { buildLibrary } from './controls/library';
+import { buildLibrary, fullEditorControls } from './controls/library';
 import { ADVANCED, chartShape } from './controls/panelBaseline';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
 import {
@@ -239,7 +241,7 @@ export function App() {
     () => [...catalog, ...allAgentControls.filter(c => !catalog.some(b => b.name === c.name))],
     [allAgentControls, catalog]
   );
-  const declaration = useMemo(() => buildDeclaration(builtIn), [builtIn]);
+  const declaration = useMemo(() => buildDeclaration(fullEditorControls(builtIn), { fieldsets: FULL_FIELDSETS }), [builtIn]);
   // Section titles name the column each element is bound to, so they follow the spec.
   const agentTitles = agentEditor.groups.map(group => groupTitle(group, spec)).join('|');
   const agentDeclaration = useMemo(
@@ -274,6 +276,16 @@ export function App() {
 
   const info = getDatasetInfo(datasetId);
   const ready = dataset !== null && dataset.info.id === datasetId;
+  // The agent editor is never empty: until the model has shaped it, the app builds one by rule for
+  // the chart on screen, as soon as the dataset is open.
+  const agentEditorEmpty = agentEditor.groups.length === 0;
+  useEffect(() => {
+    if (!ready || !agentEditorEmpty) return;
+    const groups = baselinePanel(spec, catalog);
+    if (groups.length > 0) commitAgentEditor({ ...agentEditorRef.current, groups, byApp: true });
+    // Only an empty editor is filled; later chart changes extend it where they are made.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, agentEditorEmpty, datasetId]);
 
   // The agent's filter panel, per dataset: its A2UI messages and the values last set in it.
   const [filterPanel, setFilterPanel] = useState<FilterPanelState | null>(() => loadFilters(datasetId));
@@ -506,7 +518,7 @@ export function App() {
         // Keep showing the chart from before the first switch until the arranged one is ready.
         setHeldSpec(held => held ?? spec);
         void startTurn('', { spec: next, editedPaths: union(editedPaths, paths) }, { type: 'mark_switch', from, to });
-      } else if (agentEditorRef.current.groups.length > 0 && chartShape(spec) !== chartShape(next)) {
+      } else if (chartShape(spec) !== chartShape(next)) {
         // No model turn follows this change, so the app adds what the new chart calls for by rule.
         const extended = extendPanel(agentEditorRef.current.groups, next, catalog);
         if (extended.changed) commitAgentEditor({ ...agentEditorRef.current, groups: extended.groups, byApp: true });
@@ -662,7 +674,7 @@ export function App() {
                           <div className="studio-controls px-3 pb-1">
                             {agentEditor.byApp && (
                               <div className="-mx-3 flex items-center gap-2 border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground" data-testid="by-app">
-                                <span className="min-w-0 flex-1">Extended by rule after the chart changed.</span>
+                                <span className="min-w-0 flex-1">Built by rule for this chart.</span>
                                 <button
                                   type="button"
                                   disabled={pending !== null}

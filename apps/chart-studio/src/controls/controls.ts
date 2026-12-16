@@ -71,6 +71,18 @@ export const FIELDSETS: ControlFieldset[] = [
   { name: 'look', title: 'Appearance', collapsed: true },
 ];
 
+/** The Full editor's sections. It holds every option there is, so the axes get a section each. */
+export const FULL_FIELDSETS: ControlFieldset[] = [
+  { name: 'chart', title: 'Chart' },
+  { name: 'shape', title: 'Data shaping' },
+  { name: 'mark', title: 'Mark', collapsed: true },
+  { name: 'xAxis', title: 'X axis', collapsed: true },
+  { name: 'yAxis', title: 'Y axis', collapsed: true },
+  { name: 'size', title: 'Size', collapsed: true },
+  { name: 'tooltip', title: 'Tooltip', collapsed: true },
+  { name: 'look', title: 'Colour and appearance', collapsed: true },
+];
+
 export const NONE = '__none__';
 const COUNT = '__count__';
 
