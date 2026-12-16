@@ -86,3 +86,8 @@ body {
   min-width: 28px;
   font-size: 12px;
 }
+
+/* A rule between two groups of options in one section: closer than the library's default. */
+.studio-controls hr {
+  margin-block: 6px;
+}

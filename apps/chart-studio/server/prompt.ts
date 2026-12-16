@@ -286,7 +286,7 @@ Sections, in this order, each only when the chart has that element:
 1. chart: the mark, the title, and the panels (facet) controls. Tooltip goes here too.
 2. x and 3. y: one section per axis that is in use. Put the column first, then how the column is shaped, then the scale, then how the axis is drawn.
 4. color: whenever the chart has a colour column or could use one. Column, scheme, legend.
-On a sankey there are no x, y or size sections either; after chart comes flow: the stages (sankeyStage1 to sankeyStage4), the band size column (sankeyMeasure), its aggregate (aggregate) and the values kept per stage; then color (sankeyColorBy, sankeyScheme) and marks (sankeyOpacity, sankeyLabels, sankeyNodeWidth, sankeyNodePadding).
+On a sankey there are no x, y or size sections either; after chart comes flow: the stages (sankeyStage1 to sankeyStage4), the band size column (sankeyMeasure), its aggregate (sankeyAggregate) and the values kept per stage; then color (sankeyColorBy, sankeyScheme) and marks (sankeyOpacity, sankeyLabels, sankeyNodeWidth, sankeyNodePadding).
 On a map there are no x, y or size sections; in their place, after chart, comes map: the place column, the projection and the border width.
 5. size: for point marks. Column and, when one is bound, the size range and growth.
 6. marks: how the marks themselves are drawn.

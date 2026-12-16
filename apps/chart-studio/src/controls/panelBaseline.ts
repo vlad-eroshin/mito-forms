@@ -111,7 +111,7 @@ export function baselineGroups(spec: Spec): BaselineGroup[] {
       { element: 'chart', rows: ['markType', 'title'] },
       {
         element: 'flow',
-        rows: ['sankeyStage1', 'sankeyStage2', 'sankeyStage3', 'sankeyStage4', 'sankeyMeasure', 'aggregate', 'sankeyMaxPerStage'],
+        rows: ['sankeyStage1', 'sankeyStage2', 'sankeyStage3', 'sankeyStage4', 'sankeyMeasure', 'sankeyAggregate', 'sankeyMaxPerStage'],
       },
       { element: 'color', rows: ['sankeyColorBy', 'sankeyScheme'] },
       { element: 'marks', rows: ['sankeyOpacity', 'sankeyLabels', 'sankeyNodeWidth', 'sankeyNodePadding'] },

@@ -9,7 +9,7 @@ const NOT_SANKEY = `_CONTEXT.mark.type != '${SANKEY_MARK}'`;
 const COUNT = '__count__';
 
 /** Controls that still mean something on a Sankey; every other one is hidden while the chart is one. */
-const ON_SANKEY = new Set(['markType', 'title', 'aggregate']);
+const ON_SANKEY = new Set(['markType', 'title']);
 
 /**
  * A Sankey has no axes, no colour column and no size legend, so the controls for those would edit
@@ -81,10 +81,32 @@ export function sankeyControls(schema: ColumnSchema[]): Control[] {
         return setPath(spec, 'encoding.size', { field: String(value), aggregate: held ?? 'sum', type: 'quantitative' });
       },
     }),
+    // How the band size column is summarised over the rows on a path. Beside the column it belongs to.
+    custom({
+      name: 'sankeyAggregate',
+      fieldset: 'chart',
+      path: () => 'encoding.size.aggregate',
+      render: `${IS_SANKEY} && _CONTEXT.encoding.size.field`,
+      field: {
+        type: 'select',
+        label: 'Aggregate',
+        options: [
+          { value: 'sum', label: 'Sum' },
+          { value: 'mean', label: 'Mean' },
+          { value: 'median', label: 'Median' },
+          { value: 'min', label: 'Min' },
+          { value: 'max', label: 'Max' },
+        ],
+      },
+      read: spec => spec.encoding.size?.aggregate ?? 'sum',
+      write: (spec, value) => (spec.encoding.size?.field ? setPath(spec, 'encoding.size.aggregate', String(value)) : spec),
+    }),
     declared({
       name: 'sankeyMaxPerStage',
       fieldset: 'chart',
       render: IS_SANKEY,
+      // Not about the band size: how much of each stage is shown.
+      dividerBefore: true,
       field: {
         type: 'slider',
         label: 'Values per stage',

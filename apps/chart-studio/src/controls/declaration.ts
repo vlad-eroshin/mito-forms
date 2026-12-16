@@ -54,7 +54,11 @@ export function buildDeclaration(
       render: allConditional
         ? asExpression(members.map(c => `(${c.render})`).join(' || '))
         : undefined,
-      fields: members.map(control => ({
+      fields: members.flatMap(control => [
+        ...(control.dividerBefore
+          ? [{ type: 'divider' as const, style: 'dashed' as const, render: control.render ? asExpression(control.render) : undefined }]
+          : []),
+        {
         ...control.field,
         name: control.name,
         // Lets the field decorator tell which control it is drawing.
@@ -67,7 +71,8 @@ export function buildDeclaration(
         },
         ...(control.declared ? {} : { value: (spec: ParamsMap) => control.read(spec as Spec) }),
         render: control.render ? asExpression(control.render) : undefined,
-      })),
+        },
+      ]),
     } as FieldSetMetadata;
   });
 
