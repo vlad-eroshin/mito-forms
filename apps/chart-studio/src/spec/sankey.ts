@@ -1,11 +1,12 @@
 import type { ColumnSchema, Row } from '../data/schema';
+import { SUMMARY } from './map.js';
 import type { ChannelDef, Spec } from './spec';
 
 /**
  * A Sankey diagram: rows flowing through a sequence of category columns. It is the one mark that
  * is not Vega-Lite's. In the stored spec everything particular to it sits on the mark:
  * `mark.stages` names the columns, left to right, and `encoding.size` is what a band's thickness
- * measures, a count of rows or the sum of a number. The layout and the Vega-Lite it is drawn with
+ * measures: a count of rows, or a number summarised per path (summed, averaged and so on). The layout and the Vega-Lite it is drawn with
  * are worked out when rendering.
  */
 export const SANKEY_MARK = 'sankey';
@@ -57,9 +58,9 @@ export function toSankey(spec: Spec, schema: ColumnSchema[]): Spec {
     if (stages.length >= MIN_STAGES) break;
     if (!stages.includes(name)) stages.push(name);
   }
-  // Only a sum adds up along a flow; a mean or a raw number does not make a thickness.
-  const summed = [y, x, color].find(c => c?.field && c.aggregate === 'sum');
-  const size: ChannelDef = summed ? { field: summed.field, aggregate: 'sum', type: 'quantitative' } : COUNT;
+  // A number the chart was already summarising carries over, with its aggregate.
+  const measured = [y, x, color].find(c => c?.field && c.aggregate && c.aggregate in SUMMARY);
+  const size: ChannelDef = measured ? { field: measured.field, aggregate: measured.aggregate, type: 'quantitative' } : COUNT;
   const { title, config } = spec;
   return {
     ...(title !== undefined ? { title } : {}),
@@ -90,7 +91,9 @@ export function fromSankey(spec: Spec): Spec {
 /** What a band's thickness measures, in words. */
 export function flowTitle(size: ChannelDef | undefined): string {
   if (size?.title) return size.title;
-  return size?.field ? `Sum of ${size.field}` : 'Count of rows';
+  if (!size?.field || size.aggregate === 'count') return 'Count of rows';
+  const how = size.aggregate ?? 'sum';
+  return `${how[0].toUpperCase()}${how.slice(1)} of ${size.field}`;
 }
 
 export type Flows = {
@@ -106,16 +109,27 @@ export type Flows = {
  */
 export function sankeyFlows(spec: Spec, rows: Row[]): Flows {
   const stages = stagesOf(spec);
-  const measure = spec.encoding.size?.field;
+  const size = spec.encoding.size;
+  const summarise = size?.field && size.aggregate !== 'count' ? (SUMMARY[size.aggregate ?? 'sum'] ?? SUMMARY.sum) : null;
+  const measure = summarise ? size?.field : undefined;
+  // A sum is shared out by amount; any other summary is of the rows on a path, so rows count once.
+  const summed = summarise === SUMMARY.sum;
   const limit = Math.max(2, Number(spec.mark.maxPerStage) || DEFAULT_VALUES_PER_STAGE);
   const label = (row: Row, stage: string) => {
     const value = row[stage];
     return value === null || value === undefined || value === '' ? EMPTY : String(value);
   };
-  const weight = (row: Row) => {
+  /** The row's number, or undefined when it has none to contribute. */
+  const amount = (row: Row) => {
     if (!measure) return 1;
     const value = row[measure];
-    return typeof value === 'number' && value > 0 ? value : 0;
+    return typeof value === 'number' && !Number.isNaN(value) ? value : undefined;
+  };
+  /** How much a row counts towards which values a stage keeps. */
+  const weight = (row: Row) => {
+    const value = amount(row);
+    if (value === undefined) return 0;
+    return summed ? Math.max(0, value) : 1;
   };
 
   // Which values of each stage are kept by name.
@@ -131,23 +145,33 @@ export function sankeyFlows(spec: Spec, rows: Row[]): Flows {
   };
 
   const nodes = new Map<string, Flows['nodes'][number]>();
-  const links = new Map<string, Flows['links'][number]>();
+  const links = new Map<string, Flows['links'][number] & { values: number[] }>();
   const node = (stage: number, name: string) => {
     const id = `${stage}:${name}`;
     if (!nodes.has(id)) nodes.set(id, { id, stage, name });
     return id;
   };
   for (const row of rows) {
-    const value = weight(row);
-    if (value <= 0) continue;
+    const value = amount(row);
+    if (value === undefined) continue;
     for (let i = 0; i + 1 < stages.length; i++) {
-      const source = node(i, nameAt(row, i));
-      const target = node(i + 1, nameAt(row, i + 1));
+      const source = `${i}:${nameAt(row, i)}`;
+      const target = `${i + 1}:${nameAt(row, i + 1)}`;
       const key = `${source}\u0000${target}`;
       const link = links.get(key);
-      if (link) link.value += value;
-      else links.set(key, { source, target, value });
+      if (link) link.values.push(value);
+      else links.set(key, { source, target, value: 0, values: [value] });
     }
   }
-  return { stages, nodes: [...nodes.values()], links: [...links.values()] };
+  // A band needs a positive thickness; a path whose summary is zero or below is not drawn.
+  const drawn = [...links.values()]
+    .map(({ values, ...link }) => ({ ...link, value: summarise ? summarise(values) : values.length }))
+    .filter(link => link.value > 0);
+  for (const link of drawn) {
+    for (const id of [link.source, link.target]) {
+      const at = id.indexOf(':');
+      node(Number(id.slice(0, at)), id.slice(at + 1));
+    }
+  }
+  return { stages, nodes: [...nodes.values()], links: drawn };
 }

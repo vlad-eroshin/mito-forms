@@ -134,7 +134,9 @@ export const CONDITIONS = {
     // A heatmap summarises the number on colour, not one on an axis.
     ` || (${MARK} == '${HEATMAP_MARK}' && (${isQuantitative('_CONTEXT.encoding.color')} || _CONTEXT.encoding.color.aggregate))` +
     // A map summarises the rows of each place the same way.
-    ` || (${MARK} == '${MAP_MARK}' && _CONTEXT.encoding.color.field)`,
+    ` || (${MARK} == '${MAP_MARK}' && _CONTEXT.encoding.color.field)` +
+    // A Sankey summarises the band size column per path.
+    ` || (${MARK} == '${SANKEY_MARK}' && _CONTEXT.encoding.size.field)`,
   /** A category on one axis and a number on the other: the categories can be ordered by the number. */
   canSort:
     `(${oneOf(`${X}.type`, ['nominal', 'ordinal'])} && ${isQuantitative(Y)})` +
@@ -180,8 +182,12 @@ export function measureAxis(spec: Spec): 'x' | 'y' {
 }
 
 /** The channel an aggregate applies to: colour on a heatmap, the measure axis on anything else. */
-const measureChannel = (spec: Spec): 'x' | 'y' | 'color' =>
-  spec.mark.type === HEATMAP_MARK || spec.mark.type === MAP_MARK ? 'color' : measureAxis(spec);
+const measureChannel = (spec: Spec): 'x' | 'y' | 'color' | 'size' =>
+  spec.mark.type === SANKEY_MARK
+    ? 'size'
+    : spec.mark.type === HEATMAP_MARK || spec.mark.type === MAP_MARK
+      ? 'color'
+      : measureAxis(spec);
 
 /** The axis holding the categories when the other holds the number; the target of sort. */
 const categoryAxis = (spec: Spec): 'x' | 'y' => (measureAxis(spec) === 'y' ? 'x' : 'y');
@@ -506,6 +512,8 @@ export function buildControls(schema: ColumnSchema[]): Control[] {
         const channel = measureChannel(spec);
         // A count of rows has no column to take a mean or a sum of; only a count fits it.
         if (!spec.encoding[channel]?.field && value !== 'count') return spec;
+        // A band always measures something: "None" on a Sankey falls back to a sum.
+        if (channel === 'size' && value === NONE) return setPath(spec, 'encoding.size.aggregate', 'sum');
         return setPath(spec, `encoding.${channel}.aggregate`, value === NONE ? undefined : value);
       },
     }),

@@ -118,7 +118,7 @@ function checkMap(spec: Spec, schema: ColumnSchema[]): string[] {
 
 /**
  * A Sankey is described on the mark, not by axes: two to four category columns as its stages, and
- * optionally a number to sum for the band size. Anything else in the spec would be ignored.
+ * optionally a number to summarise for the band size. Anything else in the spec would be ignored.
  */
 function checkSankey(spec: Spec, schema: ColumnSchema[]): string[] {
   if (!isSankey(spec)) return [];
@@ -143,11 +143,12 @@ function checkSankey(spec: Spec, schema: ColumnSchema[]): string[] {
   const size = spec.encoding.size;
   const column = schema.find(c => c.name === size?.field);
   const counted = size && !size.field && size.aggregate === 'count';
-  const summed = size?.field && size.aggregate === 'sum' && column?.type === 'quantitative';
+  const summed =
+    size?.field && ['sum', 'mean', 'median', 'min', 'max'].includes(size.aggregate ?? '') && column?.type === 'quantitative';
   if (size && !counted && !summed) {
     errors.push(
       'On a sankey, encoding.size is the band size: {"aggregate": "count", "type": "quantitative"} for a count of rows, ' +
-        'or {"field": <a numeric column>, "aggregate": "sum", "type": "quantitative"}.'
+        'or {"field": <a numeric column>, "aggregate": "sum" | "mean" | "median" | "min" | "max", "type": "quantitative"}.'
     );
   }
   const extra = Object.keys(spec.encoding).filter(channel => channel !== 'size' && spec.encoding[channel]);

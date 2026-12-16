@@ -196,7 +196,7 @@ Not covered: points placed by latitude and longitude, and regions other than US 
 
 ## Sankey
 
-A dataset gets a **Sankey** mark only when at least two of its columns can be stages: category columns with 2 to 40 distinct values. Rows flow left to right through two to four of them, and a band's thickness is how many rows, or how much of a summed number, take that path.
+A dataset gets a **Sankey** mark only when at least two of its columns can be stages: category columns with 2 to 40 distinct values. Rows flow left to right through two to four of them, and a band's thickness is how many rows take that path, or a number summarised over those rows: the Band size column and its Aggregate (sum, mean, median, min, max) are separate options.
 
 Vega-Lite has no Sankey mark, so this is the one place the stored spec goes beyond Vega-Lite. Everything particular to it sits on the mark, and `encoding.size` says what a band measures:
 
@@ -207,7 +207,7 @@ Vega-Lite has no Sankey mark, so this is the one place the stored spec goes beyo
 
 It is still drawn by Vega-Lite. The app summarises the rows into flows (`src/spec/sankey.ts`), keeps each stage's largest values and merges the rest into "Other", lets `d3-sankey` work out where nodes and bands go, and writes a layered Vega-Lite spec from the result (`src/spec/sankeyRender.ts`): a rectangle per node, an area per band, a text per label, in the layout's own coordinates with the axes off. As with maps, the layers are the app's; what is stored, and what the model writes, is one mark.
 
-The validator checks a Sankey by its own rules (stages are real stage columns, `encoding.size` is a count or a sum, nothing else is encoded) in place of the Vega-Lite schema, then compiles and runs the drawing like any other chart. Switching to Sankey by hand turns the category columns already on the chart into stages; switching away puts the first stage on x, the band size on y and the second stage on colour. While the chart is a Sankey the editors show its own options (stages, band size, values per stage, colours, band opacity, labels, node width and spacing) and hide the ones for axes and legends. Flows run one way and cannot loop, and edge tables with source, target and value columns are not supported.
+The validator checks a Sankey by its own rules (stages are real stage columns, `encoding.size` is a count or an aggregated number, nothing else is encoded) in place of the Vega-Lite schema, then compiles and runs the drawing like any other chart. Switching to Sankey by hand turns the category columns already on the chart into stages; switching away puts the first stage on x, the band size on y and the second stage on colour. While the chart is a Sankey the editors show its own options (stages, band size, values per stage, colours, band opacity, labels, node width and spacing) and hide the ones for axes and legends. Flows run one way and cannot loop, and edge tables with source, target and value columns are not supported.
 
 ## The agent contract
 

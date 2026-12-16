@@ -9,7 +9,7 @@ const NOT_SANKEY = `_CONTEXT.mark.type != '${SANKEY_MARK}'`;
 const COUNT = '__count__';
 
 /** Controls that still mean something on a Sankey; every other one is hidden while the chart is one. */
-const ON_SANKEY = new Set(['markType', 'title']);
+const ON_SANKEY = new Set(['markType', 'title', 'aggregate']);
 
 /**
  * A Sankey has no axes, no colour column and no size legend, so the controls for those would edit
@@ -71,17 +71,15 @@ export function sankeyControls(schema: ColumnSchema[]): Control[] {
       field: {
         type: 'select',
         label: 'Band size',
-        options: [{ value: COUNT, label: 'Count of rows' }, ...numbers.map(name => ({ value: name, label: `Sum of ${name}` }))],
+        options: [{ value: COUNT, label: 'Count of rows' }, ...numbers.map(name => ({ value: name, label: name }))],
       },
       read: spec => spec.encoding.size?.field ?? COUNT,
-      write: (spec, value) =>
-        setPath(
-          spec,
-          'encoding.size',
-          value === COUNT
-            ? { aggregate: 'count', type: 'quantitative' }
-            : { field: String(value), aggregate: 'sum', type: 'quantitative' }
-        ),
+      write: (spec, value) => {
+        if (value === COUNT) return setPath(spec, 'encoding.size', { aggregate: 'count', type: 'quantitative' });
+        // How the column is summarised is the Aggregate control's; a newly chosen column starts as a sum.
+        const held = spec.encoding.size?.field ? spec.encoding.size.aggregate : undefined;
+        return setPath(spec, 'encoding.size', { field: String(value), aggregate: held ?? 'sum', type: 'quantitative' });
+      },
     }),
     declared({
       name: 'sankeyMaxPerStage',
