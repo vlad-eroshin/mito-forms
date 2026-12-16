@@ -6,36 +6,36 @@
 :root {
   --font-sans: 'Geist', 'Inter', system-ui, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, monospace;
-  --radius: 0.55rem;
-  /* Snow and azure: blue-tinted neutrals with a deep azure accent. */
-  --background: #f5f8fc;
-  --foreground: #0b2238;
+  --radius: 0.625rem;
+  /* Paper and ink: plain neutrals, white surfaces, and one blue accent kept for what is selected. */
+  --background: #fafafa;
+  --foreground: #18181b;
   --card: #ffffff;
-  --card-foreground: #0b2238;
+  --card-foreground: #18181b;
   --popover: #ffffff;
-  --popover-foreground: #0b2238;
-  --primary: #0369a1;
+  --popover-foreground: #18181b;
+  --primary: #2563eb;
   --primary-foreground: #ffffff;
-  --muted: #eef4fa;
-  --muted-foreground: #5a7187;
-  --accent: #e0f0fb;
-  --accent-foreground: #0c4a6e;
-  --border: #dce6f0;
-  --input: #d2deea;
-  --ring: #0284c7;
-  --faint: #8fa3b8;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #eff4ff;
+  --accent-foreground: #1d4ed8;
+  --border: #e8e8eb;
+  --input: #dedee3;
+  --ring: #3b82f6;
+  --faint: #a1a1aa;
   --edited: #f59e0b;
   /* Secondary text that still has to be read easily. */
-  --strong: #2c4258;
-  /* Side panel header bars. */
-  --panel: #ddeaf8;
-  --panel-border: #c5d8ec;
+  --strong: #3f3f46;
+  /* Side panel header bars: white like the panels, set off by a hairline only. */
+  --panel: #ffffff;
+  --panel-border: #e8e8eb;
   /* The toolbar across the top: white, like the panels. */
   --bar: #ffffff;
-  --bar-foreground: #0b2238;
-  --bar-muted: #5a7187;
-  --bar-border: #dce6f0;
-  --bar-field: #f5f8fc;
+  --bar-foreground: #18181b;
+  --bar-muted: #71717a;
+  --bar-border: #e8e8eb;
+  --bar-field: #f4f4f5;
 }
 
 @theme inline {

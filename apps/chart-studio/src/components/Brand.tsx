@@ -20,7 +20,7 @@ const ICONS = {
 
 /**
  * The bar at the top of a side panel. It stays put while the panel's content scrolls, and is
- * darker than the section bands below it so the two levels of heading read differently.
+ * set off from the content by a hairline, with small capitals so it reads as the panel's name.
  */
 export function PanelHeader({ icon, title, children }: { icon: keyof typeof ICONS; title: string; children?: ReactNode }) {
   return (

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { BUTTON } from './buttons';
 import { PanelHeader } from './Brand';
 import Markdown, { type Components } from 'react-markdown';
 import { failuresAsJsonl, readFailures } from '../agent/failureLog';
@@ -239,7 +240,7 @@ export function AgentPanel({
           type="button"
           onClick={onNewChat}
           disabled={busy || turns.length === 0}
-          className="cursor-pointer rounded-md border border-panel-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
+          className={BUTTON.plain}
         >
           New chat
         </button>

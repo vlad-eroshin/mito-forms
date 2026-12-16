@@ -11,7 +11,7 @@ const OUTLINES: Record<GeoKind, { url: string; feature: string; projection: stri
 };
 
 /** Fill of a region the data says nothing about. */
-const NO_DATA = '#EEF2F6';
+const NO_DATA = '#F1F1F3';
 
 /**
  * The Vega-Lite a map is drawn from. The stored spec only says which column names the places and

@@ -34,6 +34,7 @@ import {
 } from './controls/extraControls';
 import { buildLibrary, fullEditorControls } from './controls/library';
 import { exceptOnSankey } from './controls/sankeyControls';
+import { BUTTON } from './components/buttons';
 import { ADVANCED, chartShape } from './controls/panelBaseline';
 import { DATASETS, getDatasetInfo, loadDataset, type DatasetId, type LoadedDataset } from './data/datasets';
 import {
@@ -605,7 +606,7 @@ export function App() {
               forgetDataset(datasetId);
               window.location.reload();
             }}
-            className="flex cursor-pointer items-center gap-1.5 rounded-md border border-white/30 bg-white/10 px-2.5 py-1 text-[12px] font-medium text-bar-foreground hover:bg-white/20 disabled:cursor-default disabled:opacity-40"
+            className={`flex items-center gap-1.5 ${BUTTON.reset} px-2.5 py-1 text-[12px]`}
           >
             <span aria-hidden="true">↺</span>
             Start over
@@ -680,7 +681,7 @@ export function App() {
                                   type="button"
                                   disabled={pending !== null}
                                   onClick={() => handleSend(TAILOR_REQUEST)}
-                                  className="flex-none cursor-pointer rounded-md border border-border px-1.5 py-0.5 hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                                  className={`flex-none ${BUTTON.agent}`}
                                 >
                                   Ask the agent
                                 </button>
@@ -710,7 +711,7 @@ export function App() {
                               type="button"
                               disabled={pending !== null}
                               onClick={() => handleSend(TAILOR_REQUEST)}
-                              className="cursor-pointer rounded-md border border-border px-2 py-1 text-[11px] hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                              className={`${BUTTON.agent}`}
                             >
                               Ask the agent to set it up
                             </button>
@@ -728,10 +729,10 @@ export function App() {
                                 disabled={pending !== null}
                                 title={suggestion.prompt}
                                 onClick={() => handleSend(suggestion.prompt)}
-                                className="cursor-pointer rounded-md border border-border px-2 py-1.5 text-left text-[12px] text-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                                className="cursor-pointer rounded-md border border-violet-200 bg-violet-50/60 px-2 py-1.5 text-left text-[12px] text-violet-900 transition-colors hover:border-violet-300 hover:bg-violet-100 disabled:cursor-default disabled:opacity-40"
                               >
                                 {suggestion.label}
-                                <span aria-hidden="true" className="float-right text-faint">→</span>
+                                <span aria-hidden="true" className="float-right text-violet-400">→</span>
                               </button>
                             ))}
                           </div>
@@ -766,7 +767,7 @@ export function App() {
                   aria-pressed={fitChart}
                   onClick={() => setFitChart(on => !on)}
                   title="This chart is larger than the space it has. Choose between scrolling it and squeezing it in."
-                  className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+                  className={`${BUTTON.plain}`}
                 >
                   {fitChart ? 'Scroll at full size' : 'Fit to space'}
                 </button>
@@ -779,7 +780,7 @@ export function App() {
                 }}
                 disabled={!ready || pending !== null || spec === info.defaultSpec}
                 title="Go back to this dataset's starting chart. The conversation is kept."
-                className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                className={`${BUTTON.reset}`}
               >
                 Reset chart
               </button>
@@ -788,7 +789,7 @@ export function App() {
                 onClick={handleFix}
                 disabled={!ready || pending !== null}
                 title="Ask the agent to find and correct what is wrong with this chart"
-                className={`cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40`}
+                className={`${BUTTON.agent}`}
               >
                 Fix this chart
               </button>
@@ -797,7 +798,7 @@ export function App() {
                 aria-expanded={showSpec}
                 aria-controls="spec-panel"
                 onClick={() => setShowSpec(open => !open)}
-                className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+                className={`${BUTTON.plain}`}
               >
                 {showSpec ? 'Hide spec' : 'Show spec'}
               </button>
@@ -813,7 +814,7 @@ export function App() {
                 className="flex-none overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(11,34,56,0.04)]"
                 data-testid="filters"
               >
-                <div className="flex items-center gap-2 bg-muted px-3 py-1.5">
+                <div className="flex items-center gap-2 px-3 py-2">
                   <button
                     type="button"
                     aria-expanded={filtersOpen}
@@ -854,7 +855,7 @@ export function App() {
                       type="button"
                       onClick={showAllRows}
                       title="Open every filter up again. The filters stay."
-                      className="cursor-pointer rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+                      className={`${BUTTON.plain}`}
                     >
                       Show all rows
                     </button>
@@ -881,7 +882,7 @@ export function App() {
                         type="button"
                         disabled={pending !== null}
                         onClick={() => handleSend('Add filters for exploring this dataset.')}
-                        className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] hover:bg-muted disabled:cursor-default disabled:opacity-40"
+                        className={`${BUTTON.agent}`}
                       >
                         Ask the agent for filters
                       </button>

@@ -8,7 +8,7 @@ const WIDTH = 1000;
 const HEIGHT = 600;
 /** Points along a band. Enough for the curve to look smooth at any size. */
 const STEPS = 24;
-const NODE_COLOR = '#334155';
+const NODE_COLOR = '#3F3F46';
 
 type LaidNode = { id: string; stage: number; name: string; value?: number; x0?: number; x1?: number; y0?: number; y1?: number };
 type LaidLink = { source: LaidNode; target: LaidNode; value: number; width?: number; y0?: number; y1?: number };
@@ -87,12 +87,12 @@ export function sankeyRenderSpec(spec: Spec, rows: Row[]): Record<string, unknow
   const colour = { type: 'nominal', legend: null };
   const label = (atEnd: boolean) => ({
     data: { values: nodes.filter(node => node.last === atEnd) },
-    mark: { type: 'text', align: atEnd ? 'right' : 'left', dx: atEnd ? -6 : 6, fontSize: 11, color: '#2C4258' },
+    mark: { type: 'text', align: atEnd ? 'right' : 'left', dx: atEnd ? -6 : 6, fontSize: 11, color: '#3F3F46' },
     encoding: { x: { field: atEnd ? 'x0' : 'x1', ...X }, y: { field: 'mid', ...Y }, text: { field: 'name' } },
   });
   const heading = (atEnd: boolean) => ({
     data: { values: headings.filter(h => h.last === atEnd) },
-    mark: { type: 'text', align: atEnd ? 'right' : 'left', baseline: 'bottom', dy: -8, fontSize: 11, fontWeight: 600, color: '#2C4258' },
+    mark: { type: 'text', align: atEnd ? 'right' : 'left', baseline: 'bottom', dy: -8, fontSize: 11, fontWeight: 600, color: '#3F3F46' },
     encoding: { x: { field: 'x', ...X }, y: { datum: 0, ...Y }, text: { field: 'stage' } },
   });
   return {

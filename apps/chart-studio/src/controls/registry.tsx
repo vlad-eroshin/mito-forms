@@ -12,11 +12,11 @@ import { createShadcnComponentRegistry } from '@mito-forms/shadcn';
 const LABEL = 'text-[12px] leading-tight text-muted-foreground';
 
 /**
- * Section heading: a tinted band across the full width of the panel, so sections read as blocks
- * and cannot be mistaken for the field labels inside them.
+ * Section heading: a hairline across the full width of the panel and a heavier line of text, so
+ * sections read as blocks without a band of colour behind each one.
  */
 const SECTION =
-  '-mx-3 flex items-center border-y border-border bg-muted px-3 py-1.5 text-[12px] font-semibold text-foreground';
+  '-mx-3 flex items-center border-t border-border px-3 pt-2.5 pb-1.5 text-[12px] font-semibold text-foreground';
 
 /** Names of the controls whose value the model set most recently. Supplied by the app. */
 export const ModelChangedContext = createContext<ReadonlySet<string>>(new Set());
@@ -111,7 +111,7 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
     <fieldset className="m-0 -mt-px min-w-0 border-0 p-0">
       {legend &&
         (collapsible ? (
-          <div className={`${SECTION} group/section w-[calc(100%+1.5rem)] gap-1 hover:bg-panel`}>
+          <div className={`${SECTION} group/section w-[calc(100%+1.5rem)] gap-1 hover:bg-muted`}>
             <button
               type="button"
               onClick={() => {
@@ -183,7 +183,7 @@ const Segmented: FunctionComponent<FormInputFieldProps> = ({ config, value, onCh
   const wraps = ((options as InputOption[] | undefined)?.length ?? 0) > 5;
   return (
   <div
-    className={`overflow-hidden rounded-[7px] border border-border ${wraps ? 'grid grid-cols-4 gap-px bg-border' : 'flex'}`}
+    className={`gap-0.5 rounded-lg bg-muted p-0.5 ${wraps ? 'grid grid-cols-4' : 'flex'}`}
     role="group"
     aria-label={config.label}
   >
@@ -196,9 +196,10 @@ const Segmented: FunctionComponent<FormInputFieldProps> = ({ config, value, onCh
           aria-pressed={selected}
           onClick={() => onChange({ [config.name]: option.value })}
           className={[
-            'h-[26px] min-w-0 flex-auto cursor-pointer truncate px-1.5 text-xs',
-            index > 0 && !wraps ? 'border-l border-border' : '',
-            selected ? 'bg-primary font-medium text-primary-foreground' : 'bg-card text-strong hover:bg-muted',
+            `h-6 min-w-0 flex-auto cursor-pointer truncate rounded-md text-xs transition-colors ${wraps ? 'px-0.5' : 'px-1.5'}`,
+            selected
+              ? 'bg-card font-medium text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.04)]'
+              : 'text-muted-foreground hover:text-foreground',
           ].join(' ')}
         >
           {option.label}
