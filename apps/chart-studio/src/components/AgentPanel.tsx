@@ -245,8 +245,21 @@ export function AgentPanel({
   };
 
   return (
-    <aside className="flex w-[320px] flex-none flex-col border-l border-border bg-card">
+    // While a turn runs the panel announces itself: whatever started it, the answer will be here.
+    <aside
+      className={`relative flex w-[320px] flex-none flex-col border-l border-border bg-card${busy ? ' agent-wake' : ''}`}
+      data-busy={busy || undefined}
+    >
       <PanelHeader icon="agent" title="Agent">
+        {busy && (
+          <span
+            data-testid="agent-working"
+            className="flex items-center gap-1.5 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-800"
+          >
+            <span aria-hidden="true" className="agent-pulse size-1.5 rounded-full bg-violet-500" />
+            Working
+          </span>
+        )}
         <button
           type="button"
           onClick={onNewChat}
@@ -275,8 +288,17 @@ export function AgentPanel({
                   {pending.text}
                 </div>
               )}
-              <div data-testid="turn-pending" className="text-[12px] text-muted-foreground">
-                {pending.auto ? pending.text : 'Working…'}
+              <div
+                data-testid="turn-pending"
+                role="status"
+                className="flex items-center gap-2 self-start rounded-[9px] border border-violet-200 bg-violet-50 px-3 py-2 text-[13px] text-violet-900"
+              >
+                <span aria-hidden="true" className="agent-dots flex gap-1">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                {pending.auto ? pending.text : 'Working on it…'}
               </div>
             </li>
           )}

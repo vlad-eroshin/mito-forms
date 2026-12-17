@@ -700,9 +700,11 @@ export function App() {
                 data-testid="editor-busy"
                 className="absolute inset-0 z-10 flex cursor-progress items-start justify-center bg-card/70 pt-16 text-[12px] text-muted-foreground"
               >
-                <span className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 shadow-sm">
-                  <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-border border-t-primary" />
-                  The agent is working…
+                {/* Said where the person just clicked, and pointing to where the answer will appear. */}
+                <span className="flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-violet-900 shadow-sm">
+                  <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-violet-200 border-t-violet-600" />
+                  The agent is on it
+                  <span aria-hidden="true" className="agent-nudge text-violet-500">→</span>
                 </span>
               </div>
             )}
