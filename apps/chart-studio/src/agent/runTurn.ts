@@ -1,3 +1,4 @@
+import { ACCESS_LOST, accessHeaders, forgetCode } from './access';
 import type { ColumnSchema, Row } from '../data/schema';
 import type { Spec } from '../spec/spec';
 import { enforceHandEdits } from './enforce';
@@ -70,7 +71,7 @@ async function ask(request: AgentRequest, signal: AbortSignal): Promise<AgentRes
   try {
     response = await fetch(AGENT_ENDPOINT, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...accessHeaders() },
       body: JSON.stringify(request),
       signal,
     });
@@ -80,7 +81,14 @@ async function ask(request: AgentRequest, signal: AbortSignal): Promise<AgentRes
   }
   const body = (await response.json().catch(() => null)) as AgentResponse | AgentError | null;
   if (!body) throw new RequestFailed(`The agent function returned ${response.status} with no readable body.`);
-  if ('error' in body) throw new RequestFailed(body.error.message);
+  if ('error' in body) {
+    if (body.error.kind === 'access_required') {
+      // The code was accepted earlier and is not any more: forget it and let the page ask again.
+      forgetCode();
+      window.dispatchEvent(new Event(ACCESS_LOST));
+    }
+    throw new RequestFailed(body.error.message);
+  }
   return body;
 }
 

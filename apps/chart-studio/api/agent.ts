@@ -5,3 +5,4 @@ import { handleAgentRequest } from '../server/agent.js';
  * this file only hands it the request and the project's environment variables.
  */
 export const POST = (request: Request) => handleAgentRequest(request, process.env);
+export const GET = (request: Request) => handleAgentRequest(request, process.env);

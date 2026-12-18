@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { AccessForm } from './AccessForm';
 import { BUTTON } from './buttons';
 import Markdown, { type Components } from 'react-markdown';
 import { failuresAsJsonl, readFailures } from '../agent/failureLog';
@@ -197,6 +198,8 @@ export function AgentPanel({
   turns,
   pending,
   disabled,
+  locked,
+  onUnlock,
   undoableTurnId,
   suggestions,
   onSend,
@@ -209,6 +212,10 @@ export function AgentPanel({
   /** The message being worked on, if any. */
   pending: Pending | null;
   disabled: boolean;
+  /** The server wants an access code before it will run a turn. */
+  locked: boolean;
+  /** Try a code; resolves to whether the server took it. */
+  onUnlock: (code: string) => Promise<boolean>;
   /** The turn whose layout can still be taken back, if any. */
   undoableTurnId: string | null;
   /** Views the agent proposed for this chart; pressing one sends its prompt. */
@@ -284,7 +291,7 @@ export function AgentPanel({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3">
-        {turns.length === 0 && !busy && (
+        {turns.length === 0 && !busy && !locked && (
           <p className="m-0 text-[13px] leading-normal text-muted-foreground">
             Ask for a chart or a change, such as "show average horsepower by origin as bars". The chart and its
             controls update together.
@@ -320,7 +327,8 @@ export function AgentPanel({
       </div>
 
       <div className="flex flex-none flex-col gap-3 border-t border-violet-100 px-4 py-3">
-        {suggestions.length > 0 && (
+        {locked && <AccessForm onUnlock={onUnlock} />}
+        {!locked && suggestions.length > 0 && (
           <div className="flex flex-col gap-1.5" data-testid="suggestions">
             <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-violet-700">Look at next</div>
             <div className="flex flex-wrap gap-1.5">
@@ -340,6 +348,7 @@ export function AgentPanel({
           </div>
         )}
         {/* The message box is the one place to act, so it is drawn as the panel's main control. */}
+        {!locked && (
         <form
           onSubmit={submit}
           className="agent-composer relative flex flex-col rounded-xl border-[1.5px] border-violet-300 bg-white shadow-[0_2px_12px_rgb(124_58_237/0.12)] transition-shadow focus-within:border-violet-500 focus-within:shadow-[0_0_0_3px_rgb(139_92_246/0.2)]"
@@ -371,6 +380,7 @@ export function AgentPanel({
             </button>
           </div>
         </form>
+        )}
 
         <details className="text-[11px] text-muted-foreground">
           <summary className="cursor-pointer">
