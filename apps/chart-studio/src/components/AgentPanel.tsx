@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { BUTTON } from './buttons';
-import { PanelHeader } from './Brand';
 import Markdown, { type Components } from 'react-markdown';
 import { failuresAsJsonl, readFailures } from '../agent/failureLog';
 import type { Turn } from '../agent/turnLog';
@@ -247,32 +246,46 @@ export function AgentPanel({
   return (
     // While a turn runs the panel announces itself: whatever started it, the answer will be here.
     <aside
-      className={`relative flex w-[320px] flex-none flex-col border-l border-border bg-card${busy ? ' agent-wake' : ''}`}
+      className={`agent-panel relative flex w-[clamp(320px,29vw,440px)] flex-none flex-col border-l-2 border-violet-200${busy ? ' agent-wake' : ''}`}
       data-busy={busy || undefined}
     >
-      <PanelHeader icon="agent" title="Agent">
-        {busy && (
-          <span
-            data-testid="agent-working"
-            className="flex items-center gap-1.5 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-800"
-          >
-            <span aria-hidden="true" className="agent-pulse size-1.5 rounded-full bg-violet-500" />
-            Working
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={onNewChat}
-          disabled={busy || turns.length === 0}
-          className={BUTTON.plain}
+      <div className="flex flex-none items-center gap-2.5 border-b border-violet-100 px-4 py-2.5">
+        <span
+          aria-hidden="true"
+          className="flex size-8 flex-none items-center justify-center rounded-[9px] bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-[0_2px_8px_rgb(124_58_237/0.35)]"
         >
-          New chat
-        </button>
-      </PanelHeader>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" />
+          </svg>
+        </span>
+        <div className="flex min-w-0 flex-col">
+          <h2 className="m-0 text-[14px] font-semibold leading-tight text-foreground">Agent</h2>
+          <p className="m-0 truncate text-[11.5px] leading-tight text-muted-foreground">Ask it for a chart or a change</p>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          {busy && (
+            <span
+              data-testid="agent-working"
+              className="flex items-center gap-1.5 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-800"
+            >
+              <span aria-hidden="true" className="agent-pulse size-1.5 rounded-full bg-violet-500" />
+              Working
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onNewChat}
+            disabled={busy || turns.length === 0}
+            className={BUTTON.plain}
+          >
+            New chat
+          </button>
+        </div>
+      </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3">
         {turns.length === 0 && !busy && (
-          <p className="m-0 text-[13px] leading-normal text-faint">
+          <p className="m-0 text-[13px] leading-normal text-muted-foreground">
             Ask for a chart or a change, such as "show average horsepower by origin as bars". The chart and its
             controls update together.
           </p>
@@ -306,10 +319,10 @@ export function AgentPanel({
         <div ref={end} className="h-3" />
       </div>
 
-      <div className="flex flex-none flex-col gap-2.5 border-t border-border px-4 py-3">
+      <div className="flex flex-none flex-col gap-3 border-t border-violet-100 px-4 py-3">
         {suggestions.length > 0 && (
           <div className="flex flex-col gap-1.5" data-testid="suggestions">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-strong">Look at next</div>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-violet-700">Look at next</div>
             <div className="flex flex-wrap gap-1.5">
               {suggestions.map(suggestion => (
                 <button
@@ -318,7 +331,7 @@ export function AgentPanel({
                   disabled={disabled || pending !== null}
                   title={suggestion.prompt}
                   onClick={() => onSend(suggestion.prompt)}
-                  className="cursor-pointer rounded-full border border-violet-200 bg-violet-50/60 px-2.5 py-1 text-left text-[12px] text-violet-900 transition-colors hover:border-violet-300 hover:bg-violet-100 disabled:cursor-default disabled:opacity-40"
+                  className="cursor-pointer rounded-full border border-violet-200 bg-white px-3 py-1.5 text-left text-[12.5px] text-violet-900 shadow-[0_1px_2px_rgb(124_58_237/0.08)] transition-colors hover:border-violet-400 hover:bg-violet-50 disabled:cursor-default disabled:opacity-40"
                 >
                   {suggestion.label}
                 </button>
@@ -326,27 +339,37 @@ export function AgentPanel({
             </div>
           </div>
         )}
-        <form onSubmit={submit} className="flex flex-col gap-1.5">
+        {/* The message box is the one place to act, so it is drawn as the panel's main control. */}
+        <form
+          onSubmit={submit}
+          className="agent-composer relative flex flex-col rounded-xl border-[1.5px] border-violet-300 bg-white shadow-[0_2px_12px_rgb(124_58_237/0.12)] transition-shadow focus-within:border-violet-500 focus-within:shadow-[0_0_0_3px_rgb(139_92_246/0.2)]"
+        >
+          {/* Lights up once each time an answer lands: it is the person's move again. */}
+          {!busy && turns.length > 0 && <span key={turns.length} aria-hidden="true" className="agent-invite" />}
           <label htmlFor="agent-message" className="sr-only">
             Message to the agent
           </label>
           <textarea
             id="agent-message"
-            rows={2}
+            rows={3}
             value={draft}
             onChange={event => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
             disabled={disabled}
-            placeholder="Describe a chart or a change"
-            className="w-full resize-none rounded-[9px] border border-border bg-background px-3 py-2 text-[13px] leading-snug outline-none focus:border-primary"
+            placeholder={turns.length > 0 ? 'Ask for a change, or ask a question…' : 'Describe a chart or a change…'}
+            className="w-full resize-none rounded-xl border-0 bg-transparent px-3 pt-2.5 pb-1 text-[13.5px] leading-snug outline-none placeholder:text-zinc-400"
           />
-          <button
-            type="submit"
-            disabled={blocked || disabled || draft.trim() === ''}
-            className="cursor-pointer self-end rounded-md bg-primary px-3 py-1 text-[12px] font-medium text-primary-foreground disabled:cursor-default disabled:opacity-40"
-          >
-            Send
-          </button>
+          <div className="flex items-center justify-between gap-2 px-2 pb-2 pl-3">
+            <span className="text-[11px] text-faint">Enter to send</span>
+            <button
+              type="submit"
+              disabled={blocked || disabled || draft.trim() === ''}
+              className="flex cursor-pointer items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-[12.5px] font-medium text-white transition-colors hover:bg-violet-700 disabled:cursor-default disabled:bg-violet-300"
+            >
+              Send
+              <span aria-hidden="true">↑</span>
+            </button>
+          </div>
         </form>
 
         <details className="text-[11px] text-muted-foreground">
