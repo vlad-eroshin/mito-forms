@@ -249,8 +249,30 @@ body {
   display: inline-block;
   animation: agent-nudge 900ms ease-in-out infinite;
 }
+/* The agent panel at rest: a violet wash at the top sets it apart from the white editor and chart. */
+.agent-panel {
+  background: linear-gradient(180deg, #f5f1ff 0, #fbfaff 140px, #ffffff 320px);
+  box-shadow: -6px 0 18px -12px rgb(124 58 237 / 0.25);
+}
+/* One soft ring around the message box when an answer lands. */
+@keyframes agent-invite {
+  0% {
+    box-shadow: 0 0 0 0 rgb(139 92 246 / 0.5);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgb(139 92 246 / 0);
+  }
+}
+.agent-invite {
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: agent-invite 1100ms ease-out 2 both;
+}
 @media (prefers-reduced-motion: reduce) {
   .agent-wake::after,
+  .agent-invite,
   .agent-pulse,
   .agent-dots i,
   .agent-nudge {
