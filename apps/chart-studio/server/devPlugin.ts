@@ -27,7 +27,7 @@ export function agentDevPlugin(env: AgentEnv, failureLogFile: string): Plugin {
       server.middlewares.use(AGENT_ENDPOINT, async (req, res) => {
         const request = new Request(`http://localhost${AGENT_ENDPOINT}`, {
           method: req.method,
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', 'x-access-code': String(req.headers['x-access-code'] ?? '') },
           body: req.method === 'POST' ? await readBody(req) : undefined,
         });
         await send(res, await handleAgentRequest(request, env));

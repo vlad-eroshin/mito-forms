@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, us
 import { DataStatus, FormEditor, ResultFormat, type DataSourceState, type ParamsMap } from '@mito-forms/core';
 import type { Trigger } from './agent/protocol';
 import { runTurn } from './agent/runTurn';
+import { ACCESS_LOST, checkAccess } from './agent/access';
 import { loadTurns, saveTurns, type Turn } from './agent/turnLog';
 import { AgentPanel, type Pending } from './components/AgentPanel';
 import { Logo, PanelHeader } from './components/Brand';
@@ -375,6 +376,21 @@ export function App() {
   // The conversation lives in the browser, one per dataset; the agent function keeps nothing.
   const [turns, setTurns] = useState<Turn[]>(() => loadTurns(datasetId));
   const [pending, setPending] = useState<Pending | null>(null);
+  // Whether the server lets this browser use the agent. Until it answers, no turn starts.
+  const [access, setAccess] = useState<'checking' | 'open' | 'locked'>('checking');
+  const accessRef = useRef(access);
+  accessRef.current = access;
+  useEffect(() => {
+    void checkAccess().then(state => setAccess(state === 'required' ? 'locked' : 'open'));
+    const lost = () => setAccess('locked');
+    window.addEventListener(ACCESS_LOST, lost);
+    return () => window.removeEventListener(ACCESS_LOST, lost);
+  }, []);
+  const handleUnlock = useCallback(async (code: string) => {
+    const opened = (await checkAccess(code)) !== 'required';
+    if (opened) setAccess('open');
+    return opened;
+  }, []);
   const [undo, setUndo] = useState<Undo | null>(null);
   // The chart as it was before a mark switch, kept on screen until the model has arranged the new one.
   const [heldSpec, setHeldSpec] = useState<Spec | null>(null);
@@ -413,6 +429,11 @@ export function App() {
   const startTurn = useCallback(
     async (message: string, chart: Pick<ChartState, 'spec' | 'editedPaths'>, trigger?: Trigger) => {
       if (!dataset || dataset.info.id !== datasetId) return;
+      if (accessRef.current !== 'open') {
+        // Every "ask the agent" button ends up here; without a code, point at where to enter one.
+        document.getElementById('agent-access')?.focus();
+        return;
+      }
       inFlight.current?.controller.abort();
       const controller = new AbortController();
       inFlight.current = { controller, auto: !!trigger };
@@ -550,7 +571,7 @@ export function App() {
       const to = next.mark.type;
       // A typed request in flight wins: its answer will be fitted to this edit when it lands.
       const chatBusy = inFlight.current !== null && !inFlight.current.auto;
-      if (autoArrange && from !== to && !chatBusy) {
+      if (autoArrange && from !== to && !chatBusy && accessRef.current === 'open') {
         // Keep showing the chart from before the first switch until the arranged one is ready.
         setHeldSpec(held => held ?? spec);
         void startTurn('', { spec: next, editedPaths: union(editedPaths, paths) }, { type: 'mark_switch', from, to });
@@ -577,7 +598,7 @@ export function App() {
   // The first time a dataset opens, with nothing done to it yet, the agent picks the starting chart.
   const suggestTried = useRef(new Set<string>());
   useEffect(() => {
-    if (!dataset || dataset.info.id !== datasetId || suggestTried.current.has(datasetId)) return;
+    if (access !== 'open' || !dataset || dataset.info.id !== datasetId || suggestTried.current.has(datasetId)) return;
     suggestTried.current.add(datasetId);
     const untouched =
       !wasSuggested(datasetId) &&
@@ -586,7 +607,7 @@ export function App() {
       JSON.stringify(stateRef.current.spec) === JSON.stringify(info.defaultSpec);
     if (untouched) void startTurn('', { spec: stateRef.current.spec, editedPaths: [] }, { type: 'suggest' });
     else markSuggested(datasetId);
-  }, [dataset, datasetId, info.defaultSpec, startTurn]);
+  }, [access, dataset, datasetId, info.defaultSpec, startTurn]);
 
   const handleSend = useCallback(
     (message: string) => void startTurn(message, { spec, editedPaths }),
@@ -950,6 +971,8 @@ export function App() {
             turns={turns}
             pending={pending}
             disabled={!ready}
+            locked={access === 'locked'}
+            onUnlock={handleUnlock}
             undoableTurnId={undoableTurnId}
             suggestions={ready ? agentEditor.suggestions : []}
             onSend={handleSend}

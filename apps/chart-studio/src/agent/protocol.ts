@@ -101,9 +101,14 @@ export type AgentResponse = {
   usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number };
 };
 
-export type AgentErrorKind = 'no_credentials' | 'refusal' | 'truncated' | 'rate_limited' | 'api_error' | 'bad_request';
+export type AgentErrorKind = 'access_required' | 'no_credentials' | 'refusal' | 'truncated' | 'rate_limited' | 'api_error' | 'bad_request';
 
 export type AgentError = { error: { kind: AgentErrorKind; message: string } };
+
+/** What a GET to the agent endpoint reports: no gate, a code that opens it, or a code still needed. */
+export type AccessState = 'open' | 'granted' | 'required';
+/** The request header that carries the access code. */
+export const ACCESS_HEADER = 'x-access-code';
 
 export const AGENT_ENDPOINT = '/api/agent';
 export const FAILURE_LOG_ENDPOINT = '/api/failure-log';
