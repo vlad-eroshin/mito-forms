@@ -51,36 +51,60 @@ export function ChartView({
   // A chart that fills its box resizes itself; only a change in the sizing decision redraws it.
   const sizingKey = sizing && JSON.stringify(sizing);
 
+  // The chart on screen. It stays there, alive, until the next one has finished drawing.
+  const shown = useRef<{ result: Result; stage: HTMLDivElement } | null>(null);
+  const clearShown = () => {
+    shown.current?.result.finalize();
+    shown.current?.stage.remove();
+    shown.current = null;
+  };
+  useEffect(() => clearShown, []);
+
   useEffect(() => {
     if (!sizing) return;
     let cancelled = false;
-    let result: Result | undefined;
-    embed(host.current!, toRenderSpec(spec, rows, sizing) as never, { actions: false, renderer: 'svg' })
+    // Each drawing gets an element of its own, laid over the chart on screen and hidden until it is
+    // ready. Drawing straight into the host emptied it first, so every change of rows blanked the
+    // chart, and a map, which fetches its outlines, stayed blank for as long as that took. It also
+    // means a drawing that finishes late can never take the place of a newer one.
+    const stage = document.createElement('div');
+    stage.style.cssText = 'position:absolute;inset:0;visibility:hidden';
+    host.current!.append(stage);
+    embed(stage, toRenderSpec(spec, rows, sizing) as never, { actions: false, renderer: 'svg' })
       .then(r => {
-        if (cancelled) r.finalize();
-        else {
-          result = r;
-          setError(null);
-          const pin = () =>
-            syncStickyAxes(
-              host.current!,
-              { top: pinTop.current, bottom: pinBottom.current, left: pinLeft.current },
-              // Panels each carry their own axes; there is no single axis to pin.
-              spec.encoding.facet?.field
-                ? { vertical: false, horizontal: false }
-                : { vertical: !sizing.fillsHeight, horizontal: !sizing.fillsWidth }
-            );
-          pin();
-          // A chart that fills the frame's width redraws itself when the frame changes; follow it.
-          r.view.addResizeListener(pin);
+        if (cancelled) {
+          r.finalize();
+          stage.remove();
+          return;
         }
+        clearShown();
+        stage.style.cssText = '';
+        stage.classList.toggle('w-full', sizing.fillsWidth);
+        stage.classList.toggle('h-full', sizing.fillsHeight);
+        shown.current = { result: r, stage };
+        setError(null);
+        const pin = () =>
+          syncStickyAxes(
+            host.current!,
+            { top: pinTop.current, bottom: pinBottom.current, left: pinLeft.current },
+            // Panels each carry their own axes; there is no single axis to pin.
+            spec.encoding.facet?.field
+              ? { vertical: false, horizontal: false }
+              : { vertical: !sizing.fillsHeight, horizontal: !sizing.fillsWidth }
+          );
+        pin();
+        // A chart that fills the frame's width redraws itself when the frame changes; follow it.
+        r.view.addResizeListener(pin);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+        stage.remove();
+        if (cancelled) return;
+        // A chart that no longer matches the spec is worse than none beside the error.
+        clearShown();
+        setError(e instanceof Error ? e.message : String(e));
       });
     return () => {
       cancelled = true;
-      result?.finalize();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec, rows, sizingKey]);
@@ -120,6 +144,7 @@ export function ChartView({
             ref={host}
             data-testid="chart"
             className={[
+              'relative',
               sizing?.fillsWidth === false ? 'w-max' : 'w-full',
               sizing?.fillsHeight === false ? '' : 'h-full',
             ].join(' ')}
