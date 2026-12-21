@@ -25,7 +25,7 @@ const asExpression = (condition: string) => `!{${condition}}`;
  */
 export function buildDeclaration(
   controls: Control[],
-  options: { removable?: boolean; fieldsets?: ControlFieldset[] } = {}
+  options: { fieldsets?: ControlFieldset[] } = {}
 ): EditorMetadata<Spec> {
   const reducers: ReducersMap<Spec>[string] = {};
 
@@ -66,8 +66,6 @@ export function buildDeclaration(
         customProps: {
           control: control.name,
           layout: layoutOf(control),
-          // A row of the contextual editor can be taken out again; the decorator draws the ×.
-          ...(options.removable ? { removable: control.name } : {}),
         },
         ...(control.declared ? {} : { value: (spec: ParamsMap) => control.read(spec as Spec) }),
         render: control.render ? asExpression(control.render) : undefined,

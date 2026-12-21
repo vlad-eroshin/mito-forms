@@ -22,12 +22,11 @@ const SECTION =
 export const ModelChangedContext = createContext<ReadonlySet<string>>(new Set());
 
 /**
- * What the contextual editor's sections can do beyond folding: remember that they were folded, and be
- * taken out whole. Both go by the fieldset's name. Null in the full editor, whose sections do neither.
+ * What the contextual editor's sections can do beyond folding: remember that they were folded, and hold
+ * options back. Both go by the fieldset's name. Null in the full editor, whose sections do neither.
  */
 export type SectionActions = {
   onFold: (name: string, collapsed: boolean) => void;
-  onRemove: (name: string) => void;
   /** How many options the section holds back, and whether they are showing. Null when it holds none back. */
   more: (name: string) => { count: number; on: boolean } | null;
   onMore: (name: string) => void;
@@ -47,9 +46,6 @@ export type Arrival = {
 export const NO_ARRIVAL: Arrival = { sections: new Map(), grown: new Map(), rows: new Set() };
 export const ArrivalContext = createContext<Arrival>(NO_ARRIVAL);
 
-/** Takes a row out of the contextual editor, by its control name. Supplied by the app. */
-export const RemoveControlContext = createContext<(path: string) => void>(() => {});
-
 /**
  * One control on one row, as in a property inspector: the label on the left, the input on the
  * right. A switch keeps its own width and gives the rest to the label; a control marked `wide`
@@ -58,20 +54,7 @@ export const RemoveControlContext = createContext<(path: string) => void>(() => 
 const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, controlElement, customProps }) => {
   const byModel = useContext(ModelChangedContext).has(String(customProps?.control ?? ''));
   const layout = String(customProps?.layout ?? 'row');
-  const removeControl = useContext(RemoveControlContext);
   const arriving = useContext(ArrivalContext).rows.has(String(customProps?.control ?? '')) ? ' studio-arrive-row' : '';
-  const removable = typeof customProps?.removable === 'string' ? customProps.removable : null;
-  const remove = removable && (
-    <button
-      type="button"
-      onClick={() => removeControl(removable)}
-      aria-label={`Remove the ${label} control`}
-      title="Take this out of the contextual editor. The chart keeps its value."
-      className="flex-none cursor-pointer rounded px-1 text-[13px] leading-none text-faint opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100"
-    >
-      ×
-    </button>
-  );
   const heading = label && (
     <div className={`flex min-w-0 items-center gap-1.5 ${layout === 'row' ? 'w-[92px] flex-none' : 'flex-1'}`}>
       {byModel && (
@@ -90,10 +73,7 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
   if (layout === 'wide') {
     return (
       <div className={`group/row flex flex-col gap-1${arriving}`} data-by-model={byModel || undefined}>
-        <div className="flex items-center">
-          {heading}
-          {remove}
-        </div>
+        {heading}
         {controlElement}
       </div>
     );
@@ -102,7 +82,6 @@ const StudioField: FunctionComponent<InputFieldLayoutProps> = ({ id, label, cont
     <div className={`group/row flex min-h-7 items-center gap-2${arriving}`} data-by-model={byModel || undefined}>
       {heading}
       <div className={layout === 'toggle' ? 'flex flex-none items-center' : 'min-w-0 flex-1'}>{controlElement}</div>
-      {remove}
     </div>
   );
 };
@@ -163,17 +142,6 @@ const StudioFieldset: FunctionComponent<FieldsetProps> = ({
               <span className="flex-none">{element}</span>
               {bound && <span className="min-w-0 truncate font-normal text-muted-foreground">{bound}</span>}
             </button>
-            {section && (
-              <button
-                type="button"
-                onClick={() => section.onRemove(name)}
-                aria-label={`Remove the ${element} section`}
-                title="Take this section out of the contextual editor. The chart keeps its values."
-                className="flex-none cursor-pointer rounded px-1 text-[13px] font-normal leading-none text-faint opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100"
-              >
-                ×
-              </button>
-            )}
           </div>
         ) : (
           <div className={SECTION}>{legend}</div>

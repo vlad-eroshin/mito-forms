@@ -16,7 +16,7 @@ import {
   withDefaultAggregate,
 } from './controls/controls';
 import { buildDeclaration } from './controls/declaration';
-import { ArrivalContext, ModelChangedContext, NO_ARRIVAL, RemoveControlContext, SectionContext, studioRegistry, type Arrival, type SectionActions } from './controls/registry';
+import { ArrivalContext, ModelChangedContext, NO_ARRIVAL, SectionContext, studioRegistry, type Arrival, type SectionActions } from './controls/registry';
 import {
   baselinePanel,
   extendPanel,
@@ -184,16 +184,6 @@ export function App() {
     setArrival({ sections: fresh, grown, rows: new Set(change.rows) });
     arrivalTimer.current = window.setTimeout(() => setArrival(NO_ARRIVAL), order * 300 + 1800);
   }, []);
-  const removeAgentRow = useCallback(
-    (name: string) =>
-      commitAgentEditor({
-        ...agentEditorRef.current,
-        groups: agentEditorRef.current.groups
-          .map(group => ({ ...group, rows: group.rows.filter(row => rowName(row) !== name) }))
-          .filter(group => group.rows.length > 0),
-      }),
-    [commitAgentEditor]
-  );
   // Sections the person folded or opened by hand, by group. They outlive a rebuilt editor.
   const folded = useRef<Record<string, boolean>>({});
   // Sections whose "More options" switch is on, by group.
@@ -217,14 +207,6 @@ export function App() {
       onMore: fieldset => {
         const group = agentEditorRef.current.groups[at(fieldset)];
         if (group) setMoreOpen(open => ({ ...open, [groupKey(group)]: !open[groupKey(group)] }));
-      },
-      onRemove: fieldset => {
-        const index = at(fieldset);
-        if (index < 0) return;
-        commitAgentEditor({
-          ...agentEditorRef.current,
-          groups: agentEditorRef.current.groups.filter((_, i) => i !== index),
-        });
       },
     };
   }, [commitAgentEditor]);
@@ -268,7 +250,6 @@ export function App() {
   const agentDeclaration = useMemo(
     () =>
       buildDeclaration(agentControls, {
-        removable: true,
         fieldsets: agentEditor.groups.map((group, index) => ({
           name: groupFieldset(index),
           title: agentTitles.split('|')[index],
@@ -718,7 +699,6 @@ export function App() {
             >
               {ready && (
                 <ModelChangedContext.Provider value={modelChanged}>
-                  <RemoveControlContext.Provider value={removeAgentRow}>
                     {editorTab === 'full' ? (
                       <div className="studio-controls px-3 pb-3">
                         <FormEditor<Spec>
@@ -783,7 +763,6 @@ export function App() {
                         )}
                       </div>
                     )}
-                  </RemoveControlContext.Provider>
                 </ModelChangedContext.Provider>
               )}
             </div>
