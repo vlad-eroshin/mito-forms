@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import type { AgentError, AgentErrorKind, AgentRequest, AgentResponse, Override } from '../src/agent/protocol';
+import type { AccessState, AgentError, AgentErrorKind, AgentRequest, AgentResponse, Override } from '../src/agent/protocol';
 import { fakeModel } from './fakeModel.js';
 import { buildMessages, buildSystemPrompt, SET_CHART_TOOL, SET_FILTERS_TOOL } from './prompt.js';
 
@@ -7,7 +7,32 @@ export type AgentEnv = {
   ANTHROPIC_API_KEY?: string;
   /** Model id, or "fake" for the offline stand-in. */
   CHART_STUDIO_MODEL?: string;
+  /** Comma-separated codes, any one of which opens the agent. Unset or empty leaves it open to all. */
+  CHART_STUDIO_ACCESS_CODES?: string;
 };
+
+// The same name as ACCESS_HEADER in the protocol, which this file may only import types from.
+const ACCESS_HEADER = 'x-access-code';
+
+/** Compare without stopping at the first difference, so timing says nothing about a near miss. */
+function sameText(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  for (let at = 0; at < a.length; at++) diff |= a.charCodeAt(at) ^ b.charCodeAt(at % (b.length || 1));
+  return diff === 0;
+}
+
+/** Whether this request may use the model: the gate is off, or the request carries one of the codes. */
+function accessOf(request: Request, env: AgentEnv): AccessState {
+  const codes = (env.CHART_STUDIO_ACCESS_CODES ?? '')
+    .split(',')
+    .map(code => code.trim())
+    .filter(Boolean);
+  if (codes.length === 0) return 'open';
+  const given = (request.headers.get(ACCESS_HEADER) ?? '').trim();
+  // Every code is compared, whichever matches.
+  const matched = codes.map(code => sameText(given, code)).some(Boolean);
+  return given !== '' && matched ? 'granted' : 'required';
+}
 
 const DEFAULT_MODEL = 'claude-opus-5-5';
 
@@ -17,7 +42,12 @@ const DEFAULT_MODEL = 'claude-opus-5-5';
  * prompt, the tool schema, the model choice and the API key; none of them reach the browser.
  */
 export async function handleAgentRequest(request: Request, env: AgentEnv): Promise<Response> {
+  const access = accessOf(request, env);
+  // A GET only reports whether the caller may use the agent, so the page can ask for a code up front.
+  if (request.method === 'GET') return json({ access });
   if (request.method !== 'POST') return fail('bad_request', 'Use POST.', 405);
+  // Checked before anything else, so a caller without a code never reaches the model or the key.
+  if (access === 'required') return fail('access_required', 'The agent needs an access code.', 401);
 
   let body: AgentRequest;
   try {
@@ -138,7 +168,7 @@ function readOverrides(value: unknown): Override[] {
   );
 }
 
-const json = (body: AgentResponse | AgentError, status = 200) =>
+const json = (body: AgentResponse | AgentError | { access: AccessState }, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 const fail = (kind: AgentErrorKind, message: string, status: number) =>

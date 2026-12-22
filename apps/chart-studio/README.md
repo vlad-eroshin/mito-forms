@@ -308,10 +308,22 @@ The agent function is host-agnostic: a `Request -> Response` handler with no Nod
 The app is set up to deploy as one Vercel project that serves both the page and the function. `vercel.json` holds the build settings and `api/agent.ts` exposes the handler as a Vercel Function.
 
 1. Import the repository in Vercel and set the project's **Root Directory** to `apps/chart-studio`.
-2. Add the environment variable `ANTHROPIC_API_KEY`, and optionally `CHART_STUDIO_MODEL`.
+2. Add the environment variable `ANTHROPIC_API_KEY`, and optionally `CHART_STUDIO_MODEL` and `CHART_STUDIO_ACCESS_CODES`.
 3. Deploy. Pushes to the production branch redeploy.
 
-The deployed endpoint is public and spends your key. Put a spending limit on the key and a rate-limit rule on `/api/agent` in the project's firewall settings before sharing the link.
+The deployed endpoint is public and spends your key. Before sharing the link, put a spending limit on the key, add a rate-limit rule on `/api/agent` in the project's firewall settings, and turn on the access code below.
+
+### Access code
+
+Set `CHART_STUDIO_ACCESS_CODES` to one or more codes separated by commas, and redeploy:
+
+```bash
+CHART_STUDIO_ACCESS_CODES=long-random-code-1,long-random-code-2
+```
+
+With it set, the page stays public and the chart editor works for anyone, but `/api/agent` answers `401` to a request without one of the codes, before it reads the request or touches the key. The agent panel shows a box for the code in place of the message box; an accepted code is kept in that browser's `localStorage` and sent in the `x-access-code` header. Remove a code from the list to shut out whoever has it.
+
+Without the variable the agent is open to everyone, which is what local development wants. The codes are shared secrets, not accounts: use long random ones, and give each group its own so one can be withdrawn.
 
 ### Elsewhere
 
