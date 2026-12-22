@@ -297,6 +297,8 @@ Fourteen from [`vega-datasets`](https://github.com/vega/vega-datasets), each exe
 | `la-riots.csv` | 63 deaths in the 1992 Los Angeles riots, by type, race and gender; a Sankey across category columns |
 | `barley.json` | barley yields by variety, site and year; a Sankey sized by a summed measure |
 
+The page opens on a choice of dataset and nothing else: no data is fetched and no agent turn runs until one is picked. Within a browser tab a reload returns to the dataset that was open; a new visit starts at the choice again, with the last one marked.
+
 Each dataset keeps its own chart, conversation and filters in `localStorage`, so a reload brings back the chart the conversation was about. **Start over**, beside the dataset picker, forgets all three for that dataset and lets the agent set it up again.
 
 ## Deploying

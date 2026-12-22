@@ -5,6 +5,7 @@ import { runTurn } from './agent/runTurn';
 import { loadTurns, saveTurns, type Turn } from './agent/turnLog';
 import { AgentPanel, type Pending } from './components/AgentPanel';
 import { Logo, PanelHeader } from './components/Brand';
+import { Welcome } from './components/Welcome';
 import { ChartView } from './components/ChartView';
 import { SpecPanel } from './components/SpecPanel';
 import {
@@ -116,7 +117,12 @@ function openDataset(datasetId: DatasetId): StudioState {
 }
 
 /** The app opens on the dataset that was open last. */
-const initialState = (): StudioState => openDataset(lastDatasetId(DATASETS.map(d => d.id)) ?? DATASETS[0].id);
+/** The dataset open in this tab. Kept for the tab's lifetime, so a reload returns to the work. */
+const OPEN_KEY = 'chart-studio:open';
+const openInThisTab = (): DatasetId | null => {
+  const id = sessionStorage.getItem(OPEN_KEY);
+  return DATASETS.some(d => d.id === id) ? (id as DatasetId) : null;
+};
 
 const AUTO_ARRANGE_KEY = 'chart-studio:auto-arrange';
 const FILTERS_OPEN_KEY = 'chart-studio:filters-open';
@@ -129,9 +135,20 @@ const FilterPanel = lazy(() => import('./a2ui/FilterPanel'));
 /** A model layout the person can still take back, and what to go back to. */
 type Undo = { turnId: string; result: Spec; previous: ChartState };
 
+/**
+ * The page opens on the choice of dataset and nothing else. The studio is mounted only once one is
+ * chosen, so no data is fetched and no agent turn runs before the person has picked.
+ */
 export function App() {
-  const [state, dispatch] = useReducer(studioReducer, undefined, initialState);
+  const [first, setFirst] = useState<DatasetId | null>(openInThisTab);
+  if (first === null) return <Welcome last={lastDatasetId(DATASETS.map(d => d.id))} onPick={setFirst} />;
+  return <Studio first={first} />;
+}
+
+function Studio({ first }: { first: DatasetId }) {
+  const [state, dispatch] = useReducer(studioReducer, first, openDataset);
   const { datasetId, spec, editedPaths, modelPaths } = state;
+  useEffect(() => sessionStorage.setItem(OPEN_KEY, datasetId), [datasetId]);
   const [dataset, setDataset] = useState<LoadedDataset | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // The spec is hidden until asked for, so the chart gets the full height of the column.
